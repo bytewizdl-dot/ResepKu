@@ -1,0 +1,214 @@
+openapi: 3.0.3
+info:
+  title: Resepku REST API
+  version: 1.0.0
+  description: >
+    API resmi untuk platform resep masakan anak kos Resepku.
+    Menggunakan autentikasi HttpOnly cookie (`resepku_session`) dengan `SameSite=Lax`.
+servers:
+  - url: http://localhost:8080
+    description: Local Go API server
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: Server healthy
+
+  /api/v1/auth/register:
+    post:
+      summary: Register new member account
+      responses:
+        "201": { description: Registered and session cookie set }
+        "400": { description: Validation error }
+        "409": { description: Email already registered }
+
+  /api/v1/auth/login:
+    post:
+      summary: Login with email and password
+      responses:
+        "200": { description: Authenticated and session cookie set }
+        "401": { description: Invalid credentials }
+
+  /api/v1/auth/logout:
+    post:
+      summary: Logout and clear session cookie
+      responses:
+        "200": { description: Logged out }
+
+  /api/v1/auth/me:
+    get:
+      summary: Get current authenticated user
+      responses:
+        "200": { description: Current user }
+        "401": { description: Unauthenticated }
+
+  /api/v1/admin/users:
+    get:
+      summary: List all users (Admin only)
+      responses:
+        "200": { description: User list }
+        "401": { description: Unauthenticated }
+        "403": { description: Forbidden }
+
+  /api/v1/admin/users/{id}/role:
+    patch:
+      summary: Update user role (Admin only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Updated user }
+        "403": { description: Forbidden }
+        "404": { description: Not found }
+
+  /api/v1/categories:
+    get:
+      summary: List all categories
+      responses:
+        "200": { description: Category list }
+    post:
+      summary: Create category (Admin only)
+      responses:
+        "201": { description: Created category }
+        "403": { description: Forbidden }
+        "409": { description: Duplicate category }
+
+  /api/v1/categories/{id}:
+    put:
+      summary: Update category (Admin only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Updated category }
+    delete:
+      summary: Delete category (Admin only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Deleted }
+
+  /api/v1/recipes:
+    get:
+      summary: Search and filter published recipes
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: max_time, in: query, schema: { type: integer } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, default: 6 } }
+      responses:
+        "200": { description: Paginated recipe list }
+    post:
+      summary: Create a new recipe (Member or Admin)
+      responses:
+        "201": { description: Created recipe }
+        "400": { description: Validation error }
+        "401": { description: Unauthenticated }
+
+  /api/v1/recipes/mine:
+    get:
+      summary: List recipes authored by current user
+      responses:
+        "200": { description: Author recipe list }
+        "401": { description: Unauthenticated }
+
+  /api/v1/recipes/{id}:
+    get:
+      summary: Get recipe detail
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Recipe detail }
+        "404": { description: Not found or hidden }
+    put:
+      summary: Update recipe (Author or Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Updated recipe }
+        "403": { description: Forbidden }
+    delete:
+      summary: Delete recipe and cascade cleanup (Author or Admin)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Deleted }
+        "403": { description: Forbidden }
+
+  /api/v1/recipes/{id}/visibility:
+    patch:
+      summary: Set recipe visibility (Admin only)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Updated visibility }
+        "403": { description: Forbidden }
+
+  /api/v1/favorites:
+    get:
+      summary: List current user's favorite recipes
+      responses:
+        "200": { description: Favorite recipes }
+        "401": { description: Unauthenticated }
+
+  /api/v1/favorites/{recipeId}:
+    post:
+      summary: Toggle favorite status on a recipe
+      parameters:
+        - { name: recipeId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "{ favorited: boolean }" }
+    delete:
+      summary: Remove recipe from favorites
+      parameters:
+        - { name: recipeId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Removed }
+
+  /api/v1/recipes/{recipeId}/reviews:
+    get:
+      summary: List visible reviews for a recipe
+      parameters:
+        - { name: recipeId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Review list }
+    post:
+      summary: Add a review (Member or Admin)
+      parameters:
+        - { name: recipeId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "201": { description: Created review }
+        "401": { description: Unauthenticated }
+
+  /api/v1/reviews/{reviewId}:
+    delete:
+      summary: Delete review (Author or Admin)
+      parameters:
+        - { name: reviewId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Deleted }
+        "403": { description: Forbidden }
+
+  /api/v1/reports:
+    post:
+      summary: Submit moderation report (Member or Admin)
+      responses:
+        "201": { description: Report submitted }
+        "401": { description: Unauthenticated }
+
+  /api/v1/admin/reports:
+    get:
+      summary: List all moderation reports (Admin only)
+      responses:
+        "200": { description: Report list }
+        "403": { description: Forbidden }
+
+  /api/v1/admin/reports/{reportId}:
+    patch:
+      summary: Resolve moderation report (dismiss or hide target, Admin only)
+      parameters:
+        - { name: reportId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Resolved report }
+        "403": { description: Forbidden }

@@ -1,0 +1,139 @@
+// ---------------------------------------------------------------------------
+// Resepku — API contract types (shared with the backend at /api/v1)
+// ---------------------------------------------------------------------------
+
+/** Standard success envelope */
+export interface ApiResponse<T> {
+    data: T;
+    meta?: PaginationMeta;
+}
+
+/** Standard error envelope */
+export interface ApiErrorResponse {
+    error: string;
+}
+
+export interface PaginationMeta {
+    page: number;
+    limit: number;
+    total: number;
+}
+
+export type Role = "visitor" | "member" | "admin";
+
+export interface User {
+    id: string;
+    name: string;
+    email: string;
+    role: Role;
+}
+
+export interface Category {
+    id: string;
+    name: string;
+    description: string;
+}
+
+export interface Ingredient {
+    id: string;
+    qty: number;
+    unit: string;
+    name: string;
+}
+
+export interface Step {
+    id: string;
+    step_number: number;
+    instruction: string;
+}
+
+export interface Recipe {
+    id: string;
+    author_id: string;
+    author_name: string;
+    category_id: string;
+    category_name: string;
+    title: string;
+    description: string;
+    servings: number;
+    cook_time_minutes: number;
+    image_url?: string;
+    visibility_status: "published" | "hidden";
+    avg_rating: number;
+    review_count: number;
+    ingredients: Ingredient[];
+    steps: Step[];
+}
+
+export interface Review {
+    id: string;
+    recipe_id: string;
+    user_id: string;
+    user_name: string;
+    rating: number;
+    comment: string;
+    created_at: string;
+}
+
+export interface Report {
+    id: string;
+    reporter_id: string;
+    target_id: string;
+    target_type: "recipe" | "review";
+    reason: string;
+    status: "pending" | "resolved_hidden" | "dismissed";
+}
+
+// ---------------------------------------------------------------------------
+// Request payloads (client -> API)
+// ---------------------------------------------------------------------------
+
+export interface LoginPayload {
+    email: string;
+    password: string;
+}
+
+export interface RegisterPayload {
+    name: string;
+    email: string;
+    password: string;
+}
+
+export interface AuthResult {
+    user: User;
+    token: string;
+}
+
+export interface RecipeQuery {
+    q?: string;
+    category?: string;
+    max_time?: number;
+    page?: number;
+    limit?: number;
+}
+
+export interface RecipeInput {
+    title: string;
+    description: string;
+    category_id: string;
+    servings: number;
+    cook_time_minutes: number;
+    image_url?: string;
+    ingredients: Omit<Ingredient, "id">[];
+    steps: Omit<Step, "id">[];
+}
+
+export interface ReviewInput {
+    rating: number;
+    comment: string;
+}
+
+export interface ReportInput {
+    target_id: string;
+    target_type: Report["target_type"];
+    reason: string;
+}
+
+export type CategoryInput = Omit<Category, "id">;
+
+export type ReportAction = "dismiss" | "hide";

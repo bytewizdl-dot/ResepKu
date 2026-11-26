@@ -1,0 +1,725 @@
+import {
+    MOCK_CATEGORIES,
+    MOCK_FAVORITE_IDS,
+    MOCK_RECIPES,
+    MOCK_REPORTS,
+    MOCK_REVIEWS,
+    MOCK_USERS,
+} from "@/lib/mockData";
+import type {
+    ApiResponse,
+    AuthResult,
+    Category,
+    CategoryInput,
+    LoginPayload,
+    PaginationMeta,
+    Recipe,
+    RecipeInput,
+    RecipeQuery,
+    RegisterPayload,
+    Report,
+    ReportAction,
+    ReportInput,
+    Review,
+    ReviewInput,
+    Role,
+    User,
+} from "@/types";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL
+    ? `${process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, "")}/api/v1`
+    : "/api/v1";
+
+const MOCK_DISABLED =
+    process.env.NEXT_PUBLIC_DISABLE_MOCK === "true" ||
+    process.env.NODE_ENV === "production";
+
+// ---------------------------------------------------------------------------
+// Demo-mode storage keys (used ONLY in local dev when backend is unreachable)
+// ---------------------------------------------------------------------------
+const STORAGE_KEYS = {
+    demoRole: "resepku_demo_role",
+    recipes: "resepku_mock_recipes",
+    categories: "resepku_mock_categories",
+    reviews: "resepku_mock_reviews",
+    favorites: "resepku_mock_favorites",
+    reports: "resepku_mock_reports",
+    users: "resepku_mock_users",
+} as const;
+
+let backendOfflineDetected = false;
+
+export function isBackendOffline(): boolean {
+    return backendOfflineDetected;
+}
+
+function isBrowser(): boolean {
+    return typeof window !== "undefined";
+}
+
+function readStore<T>(key: string, fallback: T): T {
+    if (!isBrowser()) return structuredClone(fallback);
+    try {
+        const raw = window.localStorage.getItem(key);
+        if (!raw) return structuredClone(fallback);
+        return JSON.parse(raw) as T;
+    } catch {
+        return structuredClone(fallback);
+    }
+}
+
+function writeStore<T>(key: string, value: T): void {
+    if (!isBrowser()) return;
+    try {
+        window.localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+        /* ignore quota errors */
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Demo role (C7: NO session tokens in localStorage — only the demo role flag)
+// ---------------------------------------------------------------------------
+
+export function getDemoRole(): Role {
+    if (!isBrowser() || MOCK_DISABLED) return "visitor";
+    const stored = window.localStorage.getItem(STORAGE_KEYS.demoRole);
+    if (stored === "member" || stored === "admin" || stored === "visitor") {
+        return stored;
+    }
+    return "visitor";
+}
+
+export function setDemoRole(role: Role): void {
+    if (!isBrowser()) return;
+    window.localStorage.setItem(STORAGE_KEYS.demoRole, role);
+}
+
+function getCurrentDemoUser(): User | null {
+    const role = getDemoRole();
+    if (role === "visitor") return null;
+    const users = readStore<User[]>(STORAGE_KEYS.users, MOCK_USERS);
+    if (role === "admin") {
+        return users.find((u) => u.role === "admin") ?? MOCK_USERS[2];
+    }
+    return users.find((u) => u.role === "member") ?? MOCK_USERS[0];
+}
+
+// ---------------------------------------------------------------------------
+// HTTP helpers — C3: credentials: "include" (HttpOnly cookie), NO Bearer token
+// ---------------------------------------------------------------------------
+
+export class ApiError extends Error {
+    status: number;
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = "ApiError";
+        this.status = status;
+    }
+}
+
+function shouldAllowFallback(error: unknown): boolean {
+    if (MOCK_DISABLED) return false;
+    if (error instanceof ApiError) {
+        return error.status === 502 || error.status === 503;
+    }
+    if (error instanceof TypeError) {
+        return true;
+    }
+    if (error instanceof DOMException && error.name === "AbortError") {
+        return true;
+    }
+    return false;
+}
+
+async function requestJson<T>(
+    path: string,
+    options?: RequestInit,
+    redirectOn401 = true
+): Promise<T> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+
+    try {
+        const headers: Record<string, string> = {
+            "Content-Type": "application/json",
+            ...(options?.headers as Record<string, string> | undefined),
+        };
+
+        const res = await fetch(`${API_BASE}${path}`, {
+            ...options,
+            headers,
+            credentials: "include",
+            signal: controller.signal,
+        });
+
+        const contentType = res.headers.get("content-type") ?? "";
+        let payload: { error?: unknown } | null = null;
+        if (contentType.includes("application/json")) {
+            payload = (await res.json()) as { error?: unknown };
+        }
+
+        if (!res.ok) {
+            const message =
+                (payload && typeof payload.error === "string" && payload.error) ||
+                `HTTP ${res.status}`;
+
+            if (res.status === 401 && redirectOn401 && isBrowser()) {
+                const currentPath = window.location.pathname;
+                if (currentPath !== "/login" && currentPath !== "/register") {
+                    window.location.assign(
+                        `/login?redirect=${encodeURIComponent(currentPath)}`
+                    );
+                }
+            }
+
+            throw new ApiError(message, res.status);
+        }
+
+        if (!payload) {
+            throw new Error(`Non-JSON response (${res.status})`);
+        }
+
+        backendOfflineDetected = false;
+        return payload as T;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function withFallback<T>(
+    fn: () => Promise<T>,
+    mockFn: () => T | Promise<T>
+): Promise<T> {
+    try {
+        return await fn();
+    } catch (error) {
+        if (shouldAllowFallback(error)) {
+            backendOfflineDetected = true;
+            return await mockFn();
+        }
+        throw error;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
+
+export async function fetchMe(): Promise<User | null> {
+    return withFallback(
+        async () => {
+            try {
+                const res = await requestJson<ApiResponse<User>>(
+                    "/auth/me",
+                    undefined,
+                    false
+                );
+                return res.data;
+            } catch (err) {
+                if (err instanceof ApiError && err.status === 401) {
+                    return null;
+                }
+                throw err;
+            }
+        },
+        () => getCurrentDemoUser()
+    );
+}
+
+export async function loginApi(payload: LoginPayload): Promise<AuthResult> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<AuthResult>>(
+                "/auth/login",
+                {
+                    method: "POST",
+                    body: JSON.stringify(payload),
+                },
+                false
+            );
+            return res.data;
+        },
+        () => {
+            const users = readStore<User[]>(STORAGE_KEYS.users, MOCK_USERS);
+            const found =
+                users.find(
+                    (u) => u.email.toLowerCase() === payload.email.trim().toLowerCase()
+                ) ??
+                (payload.email.toLowerCase().includes("admin")
+                    ? users.find((u) => u.role === "admin") ?? MOCK_USERS[2]
+                    : users.find((u) => u.role === "member") ?? MOCK_USERS[0]);
+            setDemoRole(found.role);
+            return { user: found, token: "demo-offline" };
+        }
+    );
+}
+
+export async function registerApi(payload: RegisterPayload): Promise<AuthResult> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<AuthResult>>(
+                "/auth/register",
+                {
+                    method: "POST",
+                    body: JSON.stringify(payload),
+                },
+                false
+            );
+            return res.data;
+        },
+        () => {
+            const users = readStore<User[]>(STORAGE_KEYS.users, MOCK_USERS);
+            const newUser: User = {
+                id: `user-${Date.now()}`,
+                name: payload.name.trim() || "Anak Kos Baru",
+                email: payload.email.trim(),
+                role: "member",
+            };
+            writeStore(STORAGE_KEYS.users, [...users, newUser]);
+            setDemoRole("member");
+            return { user: newUser, token: "demo-offline" };
+        }
+    );
+}
+
+export async function logoutApi(): Promise<void> {
+    try {
+        await requestJson("/auth/logout", { method: "POST" }, false);
+    } catch {
+        // Offline or stateless logout
+    } finally {
+        setDemoRole("visitor");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Recipes
+// ---------------------------------------------------------------------------
+
+export async function getRecipes(
+    query: RecipeQuery = {}
+): Promise<{ data: Recipe[]; meta: PaginationMeta }> {
+    const params = new URLSearchParams();
+    if (query.q) params.set("q", query.q);
+    if (query.category) params.set("category", query.category);
+    if (query.max_time) params.set("max_time", String(query.max_time));
+    if (query.page) params.set("page", String(query.page));
+    if (query.limit) params.set("limit", String(query.limit));
+    const qs = params.toString();
+
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Recipe[]>>(
+                `/recipes${qs ? `?${qs}` : ""}`
+            );
+            return {
+                data: res.data,
+                meta: res.meta ?? {
+                    page: query.page ?? 1,
+                    limit: query.limit ?? 12,
+                    total: res.data.length,
+                },
+            };
+        },
+        () => {
+            const all = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES).filter(
+                (r) => r.visibility_status === "published"
+            );
+            const qLower = query.q?.trim().toLowerCase() ?? "";
+            const catFilter = query.category?.trim().toLowerCase() ?? "";
+
+            const filtered = all.filter((r) => {
+                if (qLower) {
+                    const hay = `${r.title} ${r.description} ${r.category_name} ${r.ingredients
+                        .map((i) => i.name)
+                        .join(" ")}`.toLowerCase();
+                    if (!hay.includes(qLower)) return false;
+                }
+                if (catFilter && catFilter !== "all") {
+                    const matchesId = r.category_id.toLowerCase() === catFilter;
+                    const matchesName = r.category_name.toLowerCase() === catFilter;
+                    if (!matchesId && !matchesName) return false;
+                }
+                if (query.max_time && r.cook_time_minutes > query.max_time) {
+                    return false;
+                }
+                return true;
+            });
+
+            const page = Math.max(1, query.page ?? 1);
+            const limit = Math.max(1, query.limit ?? 6);
+            const start = (page - 1) * limit;
+            return {
+                data: filtered.slice(start, start + limit),
+                meta: { page, limit, total: filtered.length },
+            };
+        }
+    );
+}
+
+export async function getRecipeById(id: string): Promise<Recipe | null> {
+    return withFallback(
+        async () => {
+            try {
+                const res = await requestJson<ApiResponse<Recipe>>(`/recipes/${id}`);
+                return res.data;
+            } catch (err) {
+                if (err instanceof ApiError && err.status === 404) {
+                    return null;
+                }
+                throw err;
+            }
+        },
+        () => {
+            const all = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+            return all.find((r) => r.id === id) ?? null;
+        }
+    );
+}
+
+export async function createRecipe(input: RecipeInput): Promise<Recipe> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Recipe>>("/recipes", {
+                method: "POST",
+                body: JSON.stringify(input),
+            });
+            return res.data;
+        },
+        () => {
+            const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+            const categories = readStore<Category[]>(STORAGE_KEYS.categories, MOCK_CATEGORIES);
+            const currentUser = getCurrentDemoUser() ?? MOCK_USERS[0];
+            const cat = categories.find((c) => c.id === input.category_id);
+            const id = `resep-${Date.now()}`;
+            const newRecipe: Recipe = {
+                id,
+                author_id: currentUser.id,
+                author_name: currentUser.name,
+                category_id: input.category_id,
+                category_name: cat?.name ?? "Lainnya",
+                title: input.title,
+                description: input.description,
+                servings: input.servings,
+                cook_time_minutes: input.cook_time_minutes,
+                image_url: input.image_url?.trim() || undefined,
+                visibility_status: "published",
+                avg_rating: 0,
+                review_count: 0,
+                ingredients: input.ingredients.map((ing, idx) => ({ ...ing, id: `ing-${id}-${idx}` })),
+                steps: input.steps.map((st, idx) => ({ ...st, step_number: idx + 1, id: `step-${id}-${idx}` })),
+            };
+            writeStore(STORAGE_KEYS.recipes, [newRecipe, ...recipes]);
+            return newRecipe;
+        }
+    );
+}
+
+export async function updateRecipe(id: string, input: RecipeInput): Promise<Recipe> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Recipe>>(`/recipes/${id}`, {
+                method: "PUT",
+                body: JSON.stringify(input),
+            });
+            return res.data;
+        },
+        () => {
+            const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+            const categories = readStore<Category[]>(STORAGE_KEYS.categories, MOCK_CATEGORIES);
+            const cat = categories.find((c) => c.id === input.category_id);
+            let updatedRecipe: Recipe | null = null;
+            const next = recipes.map((r) => {
+                if (r.id !== id) return r;
+                updatedRecipe = {
+                    ...r,
+                    title: input.title,
+                    description: input.description,
+                    category_id: input.category_id,
+                    category_name: cat?.name ?? r.category_name,
+                    servings: input.servings,
+                    cook_time_minutes: input.cook_time_minutes,
+                    image_url: input.image_url?.trim() || undefined,
+                    ingredients: input.ingredients.map((ing, idx) => ({ ...ing, id: `ing-${id}-${idx}-${Date.now()}` })),
+                    steps: input.steps.map((st, idx) => ({ ...st, step_number: idx + 1, id: `step-${id}-${idx}-${Date.now()}` })),
+                };
+                return updatedRecipe;
+            });
+            writeStore(STORAGE_KEYS.recipes, next);
+            if (!updatedRecipe) throw new Error("Resep tidak ditemukan");
+            return updatedRecipe;
+        }
+    );
+}
+
+export async function deleteRecipe(id: string): Promise<void> {
+    return withFallback(
+        async () => { await requestJson(`/recipes/${id}`, { method: "DELETE" }); },
+        () => {
+            const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+            writeStore(STORAGE_KEYS.recipes, recipes.filter((r) => r.id !== id));
+        }
+    );
+}
+
+export async function getMyRecipes(userId?: string): Promise<Recipe[]> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Recipe[]>>("/recipes/mine");
+            return res.data;
+        },
+        () => {
+            const current = getCurrentDemoUser();
+            const targetId = userId ?? current?.id;
+            const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+            if (!targetId) return [];
+            return recipes.filter((r) => r.author_id === targetId);
+        }
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Categories
+// ---------------------------------------------------------------------------
+
+export async function getCategories(): Promise<Category[]> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Category[]>>("/categories");
+            return res.data;
+        },
+        () => readStore<Category[]>(STORAGE_KEYS.categories, MOCK_CATEGORIES)
+    );
+}
+
+export async function createCategory(input: CategoryInput): Promise<Category> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Category>>("/categories", { method: "POST", body: JSON.stringify(input) });
+            return res.data;
+        },
+        () => {
+            const categories = readStore<Category[]>(STORAGE_KEYS.categories, MOCK_CATEGORIES);
+            const created: Category = { id: `cat-${Date.now()}`, name: input.name.trim(), description: input.description.trim() };
+            writeStore(STORAGE_KEYS.categories, [...categories, created]);
+            return created;
+        }
+    );
+}
+
+export async function updateCategory(id: string, input: CategoryInput): Promise<Category> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Category>>(`/categories/${id}`, { method: "PUT", body: JSON.stringify(input) });
+            return res.data;
+        },
+        () => {
+            const categories = readStore<Category[]>(STORAGE_KEYS.categories, MOCK_CATEGORIES);
+            const updated: Category = { id, name: input.name.trim(), description: input.description.trim() };
+            writeStore(STORAGE_KEYS.categories, categories.map((c) => (c.id === id ? updated : c)));
+            return updated;
+        }
+    );
+}
+
+export async function deleteCategory(id: string): Promise<void> {
+    return withFallback(
+        async () => { await requestJson(`/categories/${id}`, { method: "DELETE" }); },
+        () => {
+            const categories = readStore<Category[]>(STORAGE_KEYS.categories, MOCK_CATEGORIES);
+            writeStore(STORAGE_KEYS.categories, categories.filter((c) => c.id !== id));
+        }
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Favorites
+// ---------------------------------------------------------------------------
+
+export async function getFavorites(): Promise<Recipe[]> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Recipe[]>>("/favorites");
+            return res.data;
+        },
+        () => {
+            const favIds = readStore<string[]>(STORAGE_KEYS.favorites, MOCK_FAVORITE_IDS);
+            const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+            return recipes.filter((r) => favIds.includes(r.id) && r.visibility_status === "published");
+        }
+    );
+}
+
+export async function getFavoriteIds(): Promise<string[]> {
+    const favs = await getFavorites();
+    return favs.map((r) => r.id);
+}
+
+export async function toggleFavorite(recipeId: string): Promise<boolean> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<{ favorited: boolean }>>(`/favorites/${recipeId}`, { method: "POST" });
+            return res.data.favorited;
+        },
+        () => {
+            const favIds = readStore<string[]>(STORAGE_KEYS.favorites, MOCK_FAVORITE_IDS);
+            const exists = favIds.includes(recipeId);
+            const next = exists ? favIds.filter((id) => id !== recipeId) : [...favIds, recipeId];
+            writeStore(STORAGE_KEYS.favorites, next);
+            return !exists;
+        }
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Reviews
+// ---------------------------------------------------------------------------
+
+export async function getReviews(recipeId: string): Promise<Review[]> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Review[]>>(`/recipes/${recipeId}/reviews`);
+            return res.data;
+        },
+        () => {
+            const reviews = readStore<Review[]>(STORAGE_KEYS.reviews, MOCK_REVIEWS);
+            return reviews.filter((r) => r.recipe_id === recipeId);
+        }
+    );
+}
+
+export async function createReview(recipeId: string, input: ReviewInput): Promise<Review> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Review>>(`/recipes/${recipeId}/reviews`, { method: "POST", body: JSON.stringify(input) });
+            return res.data;
+        },
+        () => {
+            const reviews = readStore<Review[]>(STORAGE_KEYS.reviews, MOCK_REVIEWS);
+            const current = getCurrentDemoUser() ?? MOCK_USERS[0];
+            const created: Review = {
+                id: `rev-${Date.now()}`,
+                recipe_id: recipeId,
+                user_id: current.id,
+                user_name: current.name,
+                rating: input.rating,
+                comment: input.comment.trim(),
+                created_at: new Date().toISOString(),
+            };
+            const nextReviews = [created, ...reviews];
+            writeStore(STORAGE_KEYS.reviews, nextReviews);
+            const recipeReviews = nextReviews.filter((r) => r.recipe_id === recipeId);
+            const avg = recipeReviews.reduce((sum, r) => sum + r.rating, 0) / recipeReviews.length;
+            const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+            writeStore(STORAGE_KEYS.recipes, recipes.map((r) =>
+                r.id === recipeId ? { ...r, avg_rating: Number(avg.toFixed(1)), review_count: recipeReviews.length } : r
+            ));
+            return created;
+        }
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Reports & Admin Moderation
+// ---------------------------------------------------------------------------
+
+export async function createReport(input: ReportInput): Promise<Report> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Report>>("/reports", { method: "POST", body: JSON.stringify(input) });
+            return res.data;
+        },
+        () => {
+            const reports = readStore<Report[]>(STORAGE_KEYS.reports, MOCK_REPORTS);
+            const current = getCurrentDemoUser() ?? MOCK_USERS[0];
+            const created: Report = {
+                id: `rep-${Date.now()}`,
+                reporter_id: current.id,
+                target_id: input.target_id,
+                target_type: input.target_type,
+                reason: input.reason.trim(),
+                status: "pending",
+            };
+            writeStore(STORAGE_KEYS.reports, [created, ...reports]);
+            return created;
+        }
+    );
+}
+
+export async function getReports(): Promise<Report[]> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Report[]>>("/admin/reports");
+            return res.data;
+        },
+        () => readStore<Report[]>(STORAGE_KEYS.reports, MOCK_REPORTS)
+    );
+}
+
+export async function resolveReport(reportId: string, action: ReportAction): Promise<Report> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Report>>(`/admin/reports/${reportId}`, { method: "PATCH", body: JSON.stringify({ action }) });
+            return res.data;
+        },
+        () => {
+            const reports = readStore<Report[]>(STORAGE_KEYS.reports, MOCK_REPORTS);
+            let updated: Report | null = null;
+            const nextStatus: Report["status"] = action === "hide" ? "resolved_hidden" : "dismissed";
+            const nextReports = reports.map((rep) => {
+                if (rep.id !== reportId) return rep;
+                updated = { ...rep, status: nextStatus };
+                return updated;
+            });
+            writeStore(STORAGE_KEYS.reports, nextReports);
+            if (updated && action === "hide") {
+                const target = updated as Report;
+                if (target.target_type === "recipe") {
+                    const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+                    writeStore(STORAGE_KEYS.recipes, recipes.map((r) => r.id === target.target_id ? { ...r, visibility_status: "hidden" as const } : r));
+                } else if (target.target_type === "review") {
+                    const reviews = readStore<Review[]>(STORAGE_KEYS.reviews, MOCK_REVIEWS);
+                    writeStore(STORAGE_KEYS.reviews, reviews.filter((rv) => rv.id !== target.target_id));
+                }
+            }
+            if (!updated) throw new Error("Laporan tidak ditemukan");
+            return updated;
+        }
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Admin Users
+// ---------------------------------------------------------------------------
+
+export async function getUsers(): Promise<User[]> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<User[]>>("/admin/users");
+            return res.data;
+        },
+        () => readStore<User[]>(STORAGE_KEYS.users, MOCK_USERS)
+    );
+}
+
+export async function updateUserRole(userId: string, role: Role): Promise<User> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<User>>(`/admin/users/${userId}/role`, { method: "PATCH", body: JSON.stringify({ role }) });
+            return res.data;
+        },
+        () => {
+            const users = readStore<User[]>(STORAGE_KEYS.users, MOCK_USERS);
+            let updated: User | null = null;
+            const next = users.map((u) => {
+                if (u.id !== userId) return u;
+                updated = { ...u, role };
+                return updated;
+            });
+            writeStore(STORAGE_KEYS.users, next);
+            if (!updated) throw new Error("Pengguna tidak ditemukan");
+            return updated;
+        }
+    );
+}

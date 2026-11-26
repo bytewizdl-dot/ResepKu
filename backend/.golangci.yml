@@ -1,0 +1,73 @@
+version: "2"
+
+linters:
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - depguard
+  settings:
+    depguard:
+      rules:
+        auth-isolation:
+          files: ["**/internal/concepts/auth/**/*.go"]
+          deny:
+            - { pkg: "github.com/resepku/backend/internal/concepts/category", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/recipe", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/favorite", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/review", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/moderation", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/syncs", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/api", desc: "C2: concept isolation" }
+        category-isolation:
+          files: ["**/internal/concepts/category/**/*.go"]
+          deny:
+            - { pkg: "github.com/resepku/backend/internal/concepts/auth", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/recipe", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/favorite", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/review", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/moderation", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/syncs", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/api", desc: "C2: concept isolation" }
+        recipe-isolation:
+          files: ["**/internal/concepts/recipe/**/*.go"]
+          deny:
+            - { pkg: "github.com/resepku/backend/internal/concepts/auth", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/category", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/favorite", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/review", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/moderation", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/syncs", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/api", desc: "C2: concept isolation" }
+        favorite-isolation:
+          files: ["**/internal/concepts/favorite/**/*.go"]
+          deny:
+            - { pkg: "github.com/resepku/backend/internal/concepts/auth", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/category", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/recipe", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/review", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/moderation", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/syncs", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/api", desc: "C2: concept isolation" }
+        review-isolation:
+          files: ["**/internal/concepts/review/**/*.go"]
+          deny:
+            - { pkg: "github.com/resepku/backend/internal/concepts/auth", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/category", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/recipe", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/favorite", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/moderation", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/syncs", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/api", desc: "C2: concept isolation" }
+        moderation-isolation:
+          files: ["**/internal/concepts/moderation/**/*.go"]
+          deny:
+            - { pkg: "github.com/resepku/backend/internal/concepts/auth", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/category", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/recipe", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/favorite", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/concepts/review", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/syncs", desc: "C2: concept isolation" }
+            - { pkg: "github.com/resepku/backend/internal/api", desc: "C2: concept isolation" }

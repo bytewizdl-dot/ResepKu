@@ -1,0 +1,152 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    :root {
+        --background: 0 0% 100%;
+        --foreground: 0 0% 11%;
+        --card: 0 0% 100%;
+        --card-foreground: 0 0% 11%;
+        --popover: 0 0% 100%;
+        --popover-foreground: 0 0% 11%;
+        /* Budget Bytes golden yellow */
+        --primary: 44 100% 58%;
+        --primary-foreground: 0 0% 9%;
+        --secondary: 0 0% 92%;
+        --secondary-foreground: 0 0% 11%;
+        --muted: 0 0% 96%;
+        --muted-foreground: 0 0% 34%;
+        --accent: 45 100% 94%;
+        --accent-foreground: 0 0% 11%;
+        --destructive: 0 70% 42%;
+        --destructive-foreground: 0 0% 100%;
+        --border: 0 0% 88%;
+        --input: 0 0% 72%;
+        --ring: 0 0% 11%;
+        --radius: 0.125rem;
+        --ink: 0 0% 11%;
+        --chart-1: 44 100% 58%;
+        --chart-2: 0 0% 11%;
+        --chart-3: 0 0% 60%;
+        --chart-4: 30 90% 55%;
+        --chart-5: 0 0% 85%;
+    }
+}
+
+@layer base {
+    * {
+        @apply border-border;
+    }
+
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        @apply bg-background text-foreground font-sans;
+        font-feature-settings: "kern", "liga";
+        text-rendering: optimizeLegibility;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4 {
+        @apply font-display;
+    }
+
+    ::selection {
+        background: hsl(var(--primary));
+        color: hsl(var(--primary-foreground));
+    }
+
+    :focus-visible {
+        outline: 3px solid hsl(var(--ring));
+        outline-offset: 2px;
+    }
+}
+
+@layer components {
+
+    /* The signature yellow "LATEST RECIPES" stamp: white letters with a heavy ink outline */
+    .bb-stamp {
+        @apply inline-block bg-primary font-display font-black uppercase leading-[0.95] text-white;
+        padding: 0.35em 0.45em 0.3em;
+        -webkit-text-stroke: 0.09em hsl(var(--ink));
+        paint-order: stroke fill;
+        text-shadow: 0.06em 0.06em 0 hsl(var(--ink));
+        letter-spacing: 0.01em;
+    }
+
+    /* White title tag sitting on top of a photo */
+    .bb-tag {
+        @apply inline-block bg-white px-3 py-1.5 font-display font-extrabold uppercase leading-tight text-foreground;
+    }
+
+    .bb-subtag {
+        @apply inline-block bg-white px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-foreground;
+    }
+
+    .bb-eyebrow {
+        @apply font-display text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground;
+    }
+
+    .bb-heading {
+        @apply font-display font-black uppercase tracking-tight text-foreground;
+    }
+
+    /* Yellow underline accent under headings */
+    .bb-underline {
+        background-image: linear-gradient(hsl(var(--primary)), hsl(var(--primary)));
+        background-repeat: no-repeat;
+        background-size: 100% 0.32em;
+        background-position: 0 88%;
+    }
+
+    .bb-doodle {
+        background-color: hsl(var(--primary));
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160' fill='none' stroke='%23000' stroke-opacity='0.07' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='28' cy='30' r='13'/%3E%3Ccircle cx='28' cy='30' r='5'/%3E%3Cpath d='M41 30h14'/%3E%3Cpath d='M98 18c0 10 8 14 8 24M110 18c0 10 8 14 8 24M122 18c0 10 8 14 8 24'/%3E%3Cpath d='M18 96h40a20 20 0 0 1-40 0z'/%3E%3Cpath d='M30 88c0-6 4-6 4-12M42 88c0-6 4-6 4-12'/%3E%3Cpath d='M96 84l6 40M118 84l-6 40M92 84h30'/%3E%3Cpath d='M128 112c6-10 18-10 22 0-4 8-18 8-22 0z'/%3E%3Cpath d='M70 140c4-8 14-8 18 0'/%3E%3Ccircle cx='140' cy='60' r='5'/%3E%3Cpath d='M66 50l10 10M76 50l-10 10'/%3E%3C/svg%3E");
+        background-size: 160px 160px;
+    }
+
+    .scrollbar-none {
+        scrollbar-width: none;
+    }
+
+    .scrollbar-none::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+@layer utilities {
+    .text-balance {
+        text-wrap: balance;
+    }
+
+    .animate-rise {
+        animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+
+    @keyframes rise {
+        from {
+            opacity: 0;
+            transform: translateY(14px);
+        }
+
+        to {
+            opacity: 1;
+            transform: none;
+        }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    .animate-rise {
+        animation: none;
+    }
+}

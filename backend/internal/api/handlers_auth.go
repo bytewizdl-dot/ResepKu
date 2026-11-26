@@ -1,0 +1,113 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"github.com/resepku/backend/internal/concepts/auth"
+	"github.com/resepku/backend/internal/shared"
+)
+
+type registerRequest struct {
+	Name     string `json:"name" validate:"required,min=2,max=100"`
+	Email    string `json:"email" validate:"required,email"`
+	Password string `json:"password" validate:"required,min=6,max=72"`
+}
+
+type loginRequest struct {
+	Email    string `json:"email" validate:"required,email"`
+	Password string `json:"password" validate:"required"`
+}
+
+type updateRoleRequest struct {
+	Role string `json:"role" validate:"required,oneof=visitor member admin"`
+}
+
+func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
+	var req registerRequest
+	if err := decodeAndValidate(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	res, err := s.coord.Auth.Register(r.Context(), req.Name, req.Email, req.Password)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	setSessionCookie(w, res.Token, s.isProd)
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"user":  res.User,
+		"token": "",
+	})
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	var req loginRequest
+	if err := decodeAndValidate(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	res, err := s.coord.Auth.Login(r.Context(), req.Email, req.Password)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	setSessionCookie(w, res.Token, s.isProd)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user":  res.User,
+		"token": "",
+	})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if cookie, err := r.Cookie(sessionCookieName); err == nil && cookie.Value != "" {
+		_ = s.coord.Auth.Logout(r.Context(), cookie.Value)
+	}
+	clearSessionCookie(w, s.isProd)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
+	u := userFromContext(r.Context())
+	if u == nil {
+		writeError(w, shared.ErrUnauthorized)
+		return
+	}
+	writeJSON(w, http.StatusOK, u)
+}
+
+func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
+	u := userFromContext(r.Context())
+	users, err := s.coord.ListUsers(r.Context(), u)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, users)
+}
+
+func (s *Server) handleUpdateUserRole(w http.ResponseWriter, r *http.Request) {
+	u := userFromContext(r.Context())
+	if u == nil {
+		writeError(w, shared.ErrUnauthorized)
+		return
+	}
+	targetID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, shared.ErrValidation)
+		return
+	}
+	var req updateRoleRequest
+	if err := decodeAndValidate(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	updated, err := s.coord.UpdateUserRole(r.Context(), u, targetID, auth.Role(req.Role))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
