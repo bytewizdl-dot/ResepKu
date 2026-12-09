@@ -54,12 +54,15 @@ func main() {
 	if err := pool.Ping(ctx); err != nil {
 		log.Fatalf("database tidak merespons ping: %v", err)
 	}
+	if err := shared.EnsureSchema(ctx, pool, "migrations/001_init.sql"); err != nil {
+		log.Fatalf("gagal migrasi skema database: %v", err)
+	}
 
 	queries := db.New(pool)
 	coord := syncs.NewCoordinator(
 		auth.NewService(queries),
 		category.NewService(queries),
-		recipe.NewService(queries),
+		recipe.NewService(queries).WithPool(pool),
 		favorite.NewService(queries),
 		review.NewService(queries),
 		moderation.NewService(queries),
