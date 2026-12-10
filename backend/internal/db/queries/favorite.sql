@@ -4,6 +4,12 @@ FROM favorites
 WHERE user_id = $1
 ORDER BY created_at DESC;
 
+-- name: ListFavoritesByUser :many
+SELECT recipe_id, created_at
+FROM favorites
+WHERE user_id = $1
+ORDER BY created_at DESC;
+
 -- name: IsFavorited :one
 SELECT EXISTS (
     SELECT 1 FROM favorites WHERE user_id = $1 AND recipe_id = $2

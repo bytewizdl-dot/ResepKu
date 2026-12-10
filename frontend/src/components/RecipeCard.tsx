@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Clock, Users } from "lucide-react";
+import { Calendar, Clock, Users } from "lucide-react";
 import { RecipeImage } from "@/components/RecipeImage";
 import { StarRating } from "@/components/StarRating";
 import type { Recipe } from "@/types";
@@ -36,6 +36,17 @@ export function RecipeCard({ recipe }: RecipeCardProps) {
                     <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
                         {recipe.description}
                     </p>
+                    {recipe.created_at && (
+                        <p className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
+                            <Calendar className="h-3 w-3 text-amber-600" />
+                            Dibuat{" "}
+                            {new Date(recipe.created_at).toLocaleDateString("id-ID", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                            })}
+                        </p>
+                    )}
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E7E2D8]/80 pt-3.5 text-xs font-semibold text-muted-foreground">

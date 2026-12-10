@@ -29,6 +29,7 @@ interface AuthContextValue {
     logout: () => Promise<void>;
     switchDemoRole: (nextRole: Role) => Promise<void>;
     refreshAuth: () => Promise<void>;
+    updateCurrentUser: (nextUser: User | null) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -100,6 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             logout,
             switchDemoRole,
             refreshAuth,
+            updateCurrentUser: setUser,
         }),
         [user, role, loading, isOfflineDemo, login, register, logout, switchDemoRole, refreshAuth]
     );

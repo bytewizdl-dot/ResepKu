@@ -148,6 +148,35 @@ func (m *mockAuthStore) DeleteSessionsByUser(_ context.Context, userID uuid.UUID
 	return nil
 }
 
+func (m *mockAuthStore) UpdateUserEmail(_ context.Context, arg db.UpdateUserEmailParams) (db.UpdateUserEmailRow, error) {
+	u, ok := m.users[arg.ID]
+	if !ok {
+		return db.UpdateUserEmailRow{}, pgx.ErrNoRows
+	}
+	delete(m.byEmail, u.Email)
+	u.Email = arg.Email
+	m.users[arg.ID] = u
+	m.byEmail[u.Email] = u.ID
+	return db.UpdateUserEmailRow{
+		ID:        u.ID,
+		Name:      u.Name,
+		Email:     u.Email,
+		Role:      u.Role,
+		IsBlocked: u.IsBlocked,
+		CreatedAt: u.CreatedAt,
+	}, nil
+}
+
+func (m *mockAuthStore) UpdateUserPassword(_ context.Context, arg db.UpdateUserPasswordParams) error {
+	u, ok := m.users[arg.ID]
+	if !ok {
+		return pgx.ErrNoRows
+	}
+	u.PasswordHash = arg.PasswordHash
+	m.users[arg.ID] = u
+	return nil
+}
+
 func TestAuthService(t *testing.T) {
 	ctx := context.Background()
 
@@ -282,6 +311,54 @@ func TestAuthService(t *testing.T) {
 		}
 		if _, err := svc.Login(ctx, "spam@resepku.id", "Password123!"); err != nil {
 			t.Fatalf("expected login to succeed after unblock, got %v", err)
+		}
+	})
+
+	t.Run("ChangeEmail_and_ChangePassword/self_management", func(t *testing.T) {
+		svc := auth.NewService(newMockAuthStore())
+		res, _ := svc.Register(ctx, "Raka", "raka@resepku.id", "Password123!")
+		_, _ = svc.Register(ctx, "Siti", "siti@resepku.id", "Password123!")
+
+		if _, err := svc.ChangeEmail(ctx, res.User.ID, "raka.baru@resepku.id", "WrongPass"); err != shared.ErrUnauthorized {
+			t.Fatalf("expected ErrUnauthorized on wrong password, got %v", err)
+		}
+		if _, err := svc.ChangeEmail(ctx, res.User.ID, "siti@resepku.id", "Password123!"); err != shared.ErrConflict {
+			t.Fatalf("expected ErrConflict on duplicate email, got %v", err)
+		}
+		updated, err := svc.ChangeEmail(ctx, res.User.ID, "raka.baru@resepku.id", "Password123!")
+		if err != nil || updated.Email != "raka.baru@resepku.id" {
+			t.Fatalf("expected updated email, got %+v, err=%v", updated, err)
+		}
+
+		if err := svc.ChangePassword(ctx, res.User.ID, "WrongPass", "NewPass123!"); err != shared.ErrUnauthorized {
+			t.Fatalf("expected ErrUnauthorized on wrong current password, got %v", err)
+		}
+		if err := svc.ChangePassword(ctx, res.User.ID, "Password123!", "123"); err != shared.ErrValidation {
+			t.Fatalf("expected ErrValidation on short new password, got %v", err)
+		}
+		if err := svc.ChangePassword(ctx, res.User.ID, "Password123!", "NewPass123!"); err != nil {
+			t.Fatalf("expected password change to succeed, got %v", err)
+		}
+		if _, err := svc.Login(ctx, "raka.baru@resepku.id", "NewPass123!"); err != nil {
+			t.Fatalf("expected login with new email & password to succeed, got %v", err)
+		}
+	})
+
+	t.Run("AdminUpdateCredentials/updates_member_email_and_password", func(t *testing.T) {
+		svc := auth.NewService(newMockAuthStore())
+		res, _ := svc.Register(ctx, "Member", "member@resepku.id", "OldPass123!")
+		newEmail := "member.updated@resepku.id"
+		newPass := "ResetPass123!"
+
+		updated, err := svc.AdminUpdateCredentials(ctx, res.User.ID, &newEmail, &newPass)
+		if err != nil || updated.Email != newEmail {
+			t.Fatalf("expected updated email %s, got %+v, err=%v", newEmail, updated, err)
+		}
+		if _, err := svc.ValidateSession(ctx, res.Token); err != shared.ErrUnauthorized {
+			t.Fatalf("expected old session revoked after password reset, got %v", err)
+		}
+		if _, err := svc.Login(ctx, newEmail, newPass); err != nil {
+			t.Fatalf("expected login with admin-updated credentials to succeed, got %v", err)
 		}
 	})
 }

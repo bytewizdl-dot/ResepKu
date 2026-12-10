@@ -7,10 +7,13 @@ import {
     MOCK_USERS,
 } from "@/lib/mockData";
 import type {
+    AdminUpdateCredentialsPayload,
     ApiResponse,
     AuthResult,
     Category,
     CategoryInput,
+    ChangeEmailPayload,
+    ChangePasswordPayload,
     LoginPayload,
     PaginationMeta,
     Recipe,
@@ -43,6 +46,7 @@ const STORAGE_KEYS = {
     categories: "resepku_mock_categories",
     reviews: "resepku_mock_reviews",
     favorites: "resepku_mock_favorites",
+    favoriteDates: "resepku_mock_favorite_dates",
     reports: "resepku_mock_reports",
     users: "resepku_mock_users",
 } as const;
@@ -405,6 +409,7 @@ export async function createRecipe(input: RecipeInput): Promise<Recipe> {
                 cook_time_minutes: input.cook_time_minutes,
                 image_url: input.image_url?.trim() || undefined,
                 visibility_status: "published",
+                created_at: new Date().toISOString(),
                 avg_rating: 0,
                 review_count: 0,
                 ingredients: input.ingredients.map((ing, idx) => ({ ...ing, id: `ing-${id}-${idx}` })),
@@ -545,8 +550,14 @@ export async function getFavorites(): Promise<Recipe[]> {
         },
         () => {
             const favIds = readStore<string[]>(STORAGE_KEYS.favorites, MOCK_FAVORITE_IDS);
+            const favDates = readStore<Record<string, string>>(STORAGE_KEYS.favoriteDates, {});
             const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
-            return recipes.filter((r) => favIds.includes(r.id) && r.visibility_status === "published");
+            return recipes
+                .filter((r) => favIds.includes(r.id) && r.visibility_status === "published")
+                .map((r) => ({
+                    ...r,
+                    favorited_at: favDates[r.id] ?? r.created_at ?? new Date().toISOString(),
+                }));
         }
     );
 }
@@ -564,9 +575,16 @@ export async function toggleFavorite(recipeId: string): Promise<boolean> {
         },
         () => {
             const favIds = readStore<string[]>(STORAGE_KEYS.favorites, MOCK_FAVORITE_IDS);
+            const favDates = readStore<Record<string, string>>(STORAGE_KEYS.favoriteDates, {});
             const exists = favIds.includes(recipeId);
             const next = exists ? favIds.filter((id) => id !== recipeId) : [...favIds, recipeId];
+            if (exists) {
+                delete favDates[recipeId];
+            } else {
+                favDates[recipeId] = new Date().toISOString();
+            }
             writeStore(STORAGE_KEYS.favorites, next);
+            writeStore(STORAGE_KEYS.favoriteDates, favDates);
             return !exists;
         }
     );
@@ -787,6 +805,83 @@ export async function setUserBlocked(userId: string, blocked: boolean): Promise<
             });
             writeStore(STORAGE_KEYS.users, next);
             if (!updated) throw new Error("Pengguna tidak ditemukan");
+            return updated;
+        }
+    );
+}
+
+export async function changeMyEmail(payload: ChangeEmailPayload): Promise<User> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<User>>(
+                "/auth/me/email",
+                { method: "PATCH", body: JSON.stringify(payload) },
+                false
+            );
+            return res.data;
+        },
+        () => {
+            const current = getCurrentDemoUser();
+            if (!current) throw new ApiError("Silakan masuk terlebih dahulu.", 401);
+            const cleanEmail = payload.email.trim().toLowerCase();
+            const users = readStore<User[]>(STORAGE_KEYS.users, MOCK_USERS);
+            if (users.some((u) => u.id !== current.id && u.email.toLowerCase() === cleanEmail)) {
+                throw new ApiError("Email sudah digunakan akun lain.", 409);
+            }
+            const updated: User = { ...current, email: cleanEmail };
+            writeStore(
+                STORAGE_KEYS.users,
+                users.map((u) => (u.id === current.id ? updated : u))
+            );
+            return updated;
+        }
+    );
+}
+
+export async function changeMyPassword(payload: ChangePasswordPayload): Promise<void> {
+    return withFallback(
+        async () => {
+            await requestJson<{ data: { ok: boolean } }>(
+                "/auth/me/password",
+                { method: "PATCH", body: JSON.stringify(payload) },
+                false
+            );
+        },
+        () => {
+            const current = getCurrentDemoUser();
+            if (!current) throw new ApiError("Silakan masuk terlebih dahulu.", 401);
+        }
+    );
+}
+
+export async function adminUpdateUserCredentials(
+    userId: string,
+    payload: AdminUpdateCredentialsPayload
+): Promise<User> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<User>>(
+                `/admin/users/${userId}/credentials`,
+                { method: "PATCH", body: JSON.stringify(payload) }
+            );
+            return res.data;
+        },
+        () => {
+            const users = readStore<User[]>(STORAGE_KEYS.users, MOCK_USERS);
+            const target = users.find((u) => u.id === userId);
+            if (!target) throw new ApiError("Pengguna tidak ditemukan.", 404);
+            const cleanEmail = payload.email?.trim().toLowerCase();
+            if (cleanEmail && users.some((u) => u.id !== userId && u.email.toLowerCase() === cleanEmail)) {
+                throw new ApiError("Email sudah digunakan akun lain.", 409);
+            }
+            const updated: User = {
+                ...target,
+                ...(cleanEmail ? { email: cleanEmail } : {}),
+            };
+            writeStore(
+                STORAGE_KEYS.users,
+                users.map((u) => (u.id === userId ? updated : u))
+            );
             return updated;
         }
     );

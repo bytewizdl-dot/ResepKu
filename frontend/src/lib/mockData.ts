@@ -68,6 +68,7 @@ export const MOCK_RECIPES: Recipe[] = [
         cook_time_minutes: 10,
         image_url: "/images/tumis-kangkung.jpg",
         visibility_status: "published",
+        created_at: "2026-11-20T08:00:00Z",
         avg_rating: 4.8,
         review_count: 2,
         ingredients: [
@@ -119,6 +120,7 @@ export const MOCK_RECIPES: Recipe[] = [
         cook_time_minutes: 35,
         image_url: "/images/pepes-ayam.jpg",
         visibility_status: "published",
+        created_at: "2026-11-20T08:00:00Z",
         avg_rating: 4.9,
         review_count: 2,
         ingredients: [
@@ -171,6 +173,7 @@ export const MOCK_RECIPES: Recipe[] = [
         cook_time_minutes: 12,
         image_url: "https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=900&q=80",
         visibility_status: "published",
+        created_at: "2026-11-20T08:00:00Z",
         avg_rating: 4.7,
         review_count: 1,
         ingredients: [
@@ -221,6 +224,7 @@ export const MOCK_RECIPES: Recipe[] = [
         cook_time_minutes: 20,
         image_url: "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=900&q=80",
         visibility_status: "published",
+        created_at: "2026-11-20T08:00:00Z",
         avg_rating: 4.6,
         review_count: 1,
         ingredients: [
@@ -272,6 +276,7 @@ export const MOCK_RECIPES: Recipe[] = [
         cook_time_minutes: 8,
         image_url: "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=80",
         visibility_status: "published",
+        created_at: "2026-11-20T08:00:00Z",
         avg_rating: 4.9,
         review_count: 1,
         ingredients: [
@@ -322,6 +327,7 @@ export const MOCK_RECIPES: Recipe[] = [
         cook_time_minutes: 10,
         image_url: "https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=900&q=80",
         visibility_status: "published",
+        created_at: "2026-11-20T08:00:00Z",
         avg_rating: 4.5,
         review_count: 1,
         ingredients: [
@@ -371,6 +377,7 @@ export const MOCK_RECIPES: Recipe[] = [
         cook_time_minutes: 15,
         image_url: "https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=900&q=80",
         visibility_status: "published",
+        created_at: "2026-11-20T08:00:00Z",
         avg_rating: 4.8,
         review_count: 1,
         ingredients: [
@@ -420,6 +427,7 @@ export const MOCK_RECIPES: Recipe[] = [
         cook_time_minutes: 7,
         image_url: "https://images.unsplash.com/photo-1484723091739-30a097e8f929?auto=format&fit=crop&w=900&q=80",
         visibility_status: "published",
+        created_at: "2026-11-20T08:00:00Z",
         avg_rating: 4.7,
         review_count: 1,
         ingredients: [

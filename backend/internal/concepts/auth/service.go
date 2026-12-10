@@ -44,6 +44,8 @@ type Store interface {
 	ListUsers(ctx context.Context) ([]db.ListUsersRow, error)
 	UpdateUserRole(ctx context.Context, arg db.UpdateUserRoleParams) (db.UpdateUserRoleRow, error)
 	SetUserBlocked(ctx context.Context, arg db.SetUserBlockedParams) (db.SetUserBlockedRow, error)
+	UpdateUserEmail(ctx context.Context, arg db.UpdateUserEmailParams) (db.UpdateUserEmailRow, error)
+	UpdateUserPassword(ctx context.Context, arg db.UpdateUserPasswordParams) error
 	CreateSession(ctx context.Context, arg db.CreateSessionParams) (db.Session, error)
 	GetSessionUser(ctx context.Context, token string) (db.GetSessionUserRow, error)
 	DeleteSession(ctx context.Context, token string) error
@@ -271,4 +273,135 @@ func (s *Service) SetUserBlocked(ctx context.Context, userID uuid.UUID, blocked 
 		Role:      Role(row.Role),
 		IsBlocked: row.IsBlocked,
 	}, nil
+}
+
+// ChangeEmail updates a user's email after verifying their current password.
+func (s *Service) ChangeEmail(ctx context.Context, userID uuid.UUID, newEmail, currentPassword string) (User, error) {
+	newEmail = strings.TrimSpace(strings.ToLower(newEmail))
+	if !strings.Contains(newEmail, "@") || currentPassword == "" {
+		return User{}, shared.ErrValidation
+	}
+
+	u, err := s.store.GetUserByID(ctx, userID)
+	if err != nil {
+		return User{}, shared.ErrNotFound
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(currentPassword)); err != nil {
+		return User{}, shared.ErrUnauthorized
+	}
+
+	if existing, err := s.store.GetUserByEmail(ctx, newEmail); err == nil && existing.ID != userID {
+		return User{}, shared.ErrConflict
+	}
+
+	row, err := s.store.UpdateUserEmail(ctx, db.UpdateUserEmailParams{
+		ID:    userID,
+		Email: newEmail,
+	})
+	if err != nil {
+		return User{}, err
+	}
+	return User{
+		ID:        row.ID,
+		Name:      row.Name,
+		Email:     row.Email,
+		Role:      Role(row.Role),
+		IsBlocked: row.IsBlocked,
+	}, nil
+}
+
+// ChangePassword updates a user's password after verifying their current password.
+func (s *Service) ChangePassword(ctx context.Context, userID uuid.UUID, currentPassword, newPassword string) error {
+	if currentPassword == "" || len(newPassword) < 6 || len(newPassword) > 72 {
+		return shared.ErrValidation
+	}
+
+	u, err := s.store.GetUserByID(ctx, userID)
+	if err != nil {
+		return shared.ErrNotFound
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(currentPassword)); err != nil {
+		return shared.ErrUnauthorized
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return s.store.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
+		ID:           userID,
+		PasswordHash: string(hash),
+	})
+}
+
+// AdminUpdateCredentials updates a target user's email and/or password without requiring their current password.
+func (s *Service) AdminUpdateCredentials(ctx context.Context, targetUserID uuid.UUID, newEmail, newPassword *string) (User, error) {
+	var cleanEmail string
+	hasEmail := newEmail != nil && strings.TrimSpace(*newEmail) != ""
+	if hasEmail {
+		cleanEmail = strings.TrimSpace(strings.ToLower(*newEmail))
+		if !strings.Contains(cleanEmail, "@") {
+			return User{}, shared.ErrValidation
+		}
+	}
+
+	hasPassword := newPassword != nil && *newPassword != ""
+	if hasPassword {
+		if len(*newPassword) < 6 || len(*newPassword) > 72 {
+			return User{}, shared.ErrValidation
+		}
+	}
+
+	if !hasEmail && !hasPassword {
+		return User{}, shared.ErrValidation
+	}
+
+	u, err := s.store.GetUserByID(ctx, targetUserID)
+	if err != nil {
+		return User{}, shared.ErrNotFound
+	}
+
+	out := User{
+		ID:        u.ID,
+		Name:      u.Name,
+		Email:     u.Email,
+		Role:      Role(u.Role),
+		IsBlocked: u.IsBlocked,
+	}
+
+	if hasEmail {
+		if existing, err := s.store.GetUserByEmail(ctx, cleanEmail); err == nil && existing.ID != targetUserID {
+			return User{}, shared.ErrConflict
+		}
+		row, err := s.store.UpdateUserEmail(ctx, db.UpdateUserEmailParams{
+			ID:    targetUserID,
+			Email: cleanEmail,
+		})
+		if err != nil {
+			return User{}, err
+		}
+		out = User{
+			ID:        row.ID,
+			Name:      row.Name,
+			Email:     row.Email,
+			Role:      Role(row.Role),
+			IsBlocked: row.IsBlocked,
+		}
+	}
+
+	if hasPassword {
+		hash, err := bcrypt.GenerateFromPassword([]byte(*newPassword), bcrypt.DefaultCost)
+		if err != nil {
+			return User{}, err
+		}
+		if err := s.store.UpdateUserPassword(ctx, db.UpdateUserPasswordParams{
+			ID:           targetUserID,
+			PasswordHash: string(hash),
+		}); err != nil {
+			return User{}, err
+		}
+		_ = s.store.DeleteSessionsByUser(ctx, targetUserID)
+	}
+
+	return out, nil
 }

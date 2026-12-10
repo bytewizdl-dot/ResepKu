@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Edit, Plus, Trash2, User as UserIcon } from "lucide-react";
+import { Calendar, Edit, KeyRound, Mail, Plus, Search, Trash2, User as UserIcon, Users } from "lucide-react";
 import { toast } from "sonner";
+import { AdminEditCredentialsDialog } from "@/components/AdminEditCredentialsDialog";
 import { RecipeCard } from "@/components/RecipeCard";
 import {
     AlertDialog,
@@ -17,17 +18,47 @@ import {
     AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/AuthContext";
-import { deleteRecipe, getFavorites, getMyRecipes, toggleFavorite } from "@/lib/api";
-import type { Recipe } from "@/types";
+import {
+    ApiError,
+    changeMyEmail,
+    changeMyPassword,
+    deleteRecipe,
+    getFavorites,
+    getMyRecipes,
+    getUsers,
+    toggleFavorite,
+} from "@/lib/api";
+import { changeEmailSchema, changePasswordSchema, zodFieldErrors } from "@/lib/validation";
+import type { Recipe, User } from "@/types";
 
 export default function ProfilePage() {
-    const { user, role, loading: authLoading } = useAuth();
+    const { user, role, loading: authLoading, updateCurrentUser } = useAuth();
     const [myRecipes, setMyRecipes] = useState<Recipe[]>([]);
     const [favorites, setFavorites] = useState<Recipe[]>([]);
     const [loading, setLoading] = useState(true);
+
+    // Account management: email
+    const [newEmail, setNewEmail] = useState("");
+    const [emailCurrentPassword, setEmailCurrentPassword] = useState("");
+    const [emailErrors, setEmailErrors] = useState<Record<string, string>>({});
+    const [savingEmail, setSavingEmail] = useState(false);
+
+    // Account management: password
+    const [currentPassword, setCurrentPassword] = useState("");
+    const [newPassword, setNewPassword] = useState("");
+    const [confirmPassword, setConfirmPassword] = useState("");
+    const [passwordErrors, setPasswordErrors] = useState<Record<string, string>>({});
+    const [savingPassword, setSavingPassword] = useState(false);
+
+    // Admin member credential management
+    const [managedUsers, setManagedUsers] = useState<User[]>([]);
+    const [memberQuery, setMemberQuery] = useState("");
+    const [editingMember, setEditingMember] = useState<User | null>(null);
 
     const loadProfileData = useCallback(async () => {
         if (!user) {
@@ -36,14 +67,22 @@ export default function ProfilePage() {
         }
         setLoading(true);
         try {
-            const [mine, favs] = await Promise.all([
+            const [mine, favs, allUsers] = await Promise.all([
                 getMyRecipes(user.id),
                 getFavorites(),
+                role === "admin" ? getUsers() : Promise.resolve([]),
             ]);
             setMyRecipes(mine);
             setFavorites(favs);
+            setManagedUsers(allUsers);
         } finally {
             setLoading(false);
+        }
+    }, [user, role]);
+
+    useEffect(() => {
+        if (user) {
+            setNewEmail(user.email);
         }
     }, [user]);
 
@@ -63,6 +102,59 @@ export default function ProfilePage() {
         await toggleFavorite(id);
         setFavorites((prev) => prev.filter((r) => r.id !== id));
         toast.success("Dihapus dari favorit.");
+    };
+
+    const handleChangeEmail = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const parsed = changeEmailSchema.safeParse({
+            email: newEmail,
+            current_password: emailCurrentPassword,
+        });
+        if (!parsed.success) {
+            setEmailErrors(zodFieldErrors(parsed.error));
+            return;
+        }
+        setEmailErrors({});
+        setSavingEmail(true);
+        try {
+            const updated = await changeMyEmail(parsed.data);
+            updateCurrentUser(updated);
+            setEmailCurrentPassword("");
+            toast.success("Email berhasil diperbarui.");
+        } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : "Gagal memperbarui email.");
+        } finally {
+            setSavingEmail(false);
+        }
+    };
+
+    const handleChangePassword = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const parsed = changePasswordSchema.safeParse({
+            current_password: currentPassword,
+            new_password: newPassword,
+            confirm_password: confirmPassword,
+        });
+        if (!parsed.success) {
+            setPasswordErrors(zodFieldErrors(parsed.error));
+            return;
+        }
+        setPasswordErrors({});
+        setSavingPassword(true);
+        try {
+            await changeMyPassword({
+                current_password: parsed.data.current_password,
+                new_password: parsed.data.new_password,
+            });
+            setCurrentPassword("");
+            setNewPassword("");
+            setConfirmPassword("");
+            toast.success("Password berhasil diperbarui.");
+        } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : "Gagal memperbarui password.");
+        } finally {
+            setSavingPassword(false);
+        }
     };
 
     if (authLoading) {
@@ -135,6 +227,12 @@ export default function ProfilePage() {
                         className="rounded-xl font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
                     >
                         Favorit Saya ({favorites.length})
+                    </TabsTrigger>
+                    <TabsTrigger
+                        value="manajemen-akun"
+                        className="rounded-xl font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
+                    >
+                        Manajemen Akun
                     </TabsTrigger>
                 </TabsList>
 
@@ -248,6 +346,17 @@ export default function ProfilePage() {
                             {favorites.map((recipe) => (
                                 <div key={recipe.id} className="flex flex-col">
                                     <RecipeCard recipe={recipe} />
+                                    {recipe.favorited_at && (
+                                        <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                            <Calendar className="h-3.5 w-3.5 text-amber-600" />
+                                            Disimpan ke favorit{" "}
+                                            {new Date(recipe.favorited_at).toLocaleDateString("id-ID", {
+                                                day: "numeric",
+                                                month: "short",
+                                                year: "numeric",
+                                            })}
+                                        </p>
+                                    )}
                                     <Button
                                         variant="outline"
                                         size="sm"
@@ -260,6 +369,230 @@ export default function ProfilePage() {
                             ))}
                         </div>
                     )}
+                </TabsContent>
+
+                <TabsContent value="manajemen-akun" className="mt-6 space-y-8">
+                    <div className="grid gap-6 lg:grid-cols-2">
+                        {/* Ubah Email */}
+                        <form
+                            onSubmit={(e) => void handleChangeEmail(e)}
+                            noValidate
+                            className="space-y-4 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-sm"
+                        >
+                            <div className="flex items-center gap-2">
+                                <Mail className="h-5 w-5 text-amber-600" />
+                                <h2 className="font-display text-lg font-black uppercase">
+                                    Ubah Email
+                                </h2>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                                Email aktif saat ini:{" "}
+                                <span className="font-semibold text-foreground">{user.email}</span>
+                            </p>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="account-new-email" className="font-bold">
+                                    Email Baru
+                                </Label>
+                                <Input
+                                    id="account-new-email"
+                                    type="email"
+                                    value={newEmail}
+                                    onChange={(e) => setNewEmail(e.target.value)}
+                                    placeholder="nama@email.com"
+                                    className="rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                                />
+                                {emailErrors.email && (
+                                    <p className="text-xs font-semibold text-destructive">
+                                        {emailErrors.email}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="account-email-password" className="font-bold">
+                                    Password Saat Ini
+                                </Label>
+                                <Input
+                                    id="account-email-password"
+                                    type="password"
+                                    value={emailCurrentPassword}
+                                    onChange={(e) => setEmailCurrentPassword(e.target.value)}
+                                    placeholder="Masukkan password saat ini"
+                                    className="rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                                />
+                                {emailErrors.current_password && (
+                                    <p className="text-xs font-semibold text-destructive">
+                                        {emailErrors.current_password}
+                                    </p>
+                                )}
+                            </div>
+                            <Button
+                                type="submit"
+                                disabled={savingEmail}
+                                className="rounded-xl border border-[#DCD6CA] bg-primary font-display text-xs font-extrabold uppercase text-foreground"
+                            >
+                                {savingEmail ? "Menyimpan..." : "Simpan Email"}
+                            </Button>
+                        </form>
+
+                        {/* Ubah Password */}
+                        <form
+                            onSubmit={(e) => void handleChangePassword(e)}
+                            noValidate
+                            className="space-y-4 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-sm"
+                        >
+                            <div className="flex items-center gap-2">
+                                <KeyRound className="h-5 w-5 text-amber-600" />
+                                <h2 className="font-display text-lg font-black uppercase">
+                                    Ubah Password
+                                </h2>
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="account-current-password" className="font-bold">
+                                    Password Saat Ini
+                                </Label>
+                                <Input
+                                    id="account-current-password"
+                                    type="password"
+                                    value={currentPassword}
+                                    onChange={(e) => setCurrentPassword(e.target.value)}
+                                    placeholder="Masukkan password saat ini"
+                                    className="rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                                />
+                                {passwordErrors.current_password && (
+                                    <p className="text-xs font-semibold text-destructive">
+                                        {passwordErrors.current_password}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="account-new-password" className="font-bold">
+                                    Password Baru
+                                </Label>
+                                <Input
+                                    id="account-new-password"
+                                    type="password"
+                                    value={newPassword}
+                                    onChange={(e) => setNewPassword(e.target.value)}
+                                    placeholder="Minimal 6 karakter"
+                                    className="rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                                />
+                                {passwordErrors.new_password && (
+                                    <p className="text-xs font-semibold text-destructive">
+                                        {passwordErrors.new_password}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="account-confirm-password" className="font-bold">
+                                    Konfirmasi Password Baru
+                                </Label>
+                                <Input
+                                    id="account-confirm-password"
+                                    type="password"
+                                    value={confirmPassword}
+                                    onChange={(e) => setConfirmPassword(e.target.value)}
+                                    placeholder="Ulangi password baru"
+                                    className="rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                                />
+                                {passwordErrors.confirm_password && (
+                                    <p className="text-xs font-semibold text-destructive">
+                                        {passwordErrors.confirm_password}
+                                    </p>
+                                )}
+                            </div>
+                            <Button
+                                type="submit"
+                                disabled={savingPassword}
+                                className="rounded-xl border border-[#DCD6CA] bg-primary font-display text-xs font-extrabold uppercase text-foreground"
+                            >
+                                {savingPassword ? "Menyimpan..." : "Simpan Password"}
+                            </Button>
+                        </form>
+                    </div>
+
+                    {/* Admin: Kelola Email & Password Member */}
+                    {role === "admin" && (
+                        <div className="space-y-4 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-sm">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex items-center gap-2">
+                                    <Users className="h-5 w-5 text-amber-600" />
+                                    <div>
+                                        <h2 className="font-display text-lg font-black uppercase">
+                                            Kelola Email &amp; Password Member
+                                        </h2>
+                                        <p className="text-xs text-muted-foreground">
+                                            Khusus Admin: perbarui email atau atur ulang password akun member.
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="relative w-full max-w-xs">
+                                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                                    <Input
+                                        value={memberQuery}
+                                        onChange={(e) => setMemberQuery(e.target.value)}
+                                        placeholder="Cari nama atau email member..."
+                                        className="rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] pl-9 focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="space-y-3">
+                                {managedUsers
+                                    .filter((u) => {
+                                        if (u.id === user.id) return false;
+                                        const q = memberQuery.trim().toLowerCase();
+                                        if (!q) return true;
+                                        return (
+                                            u.name.toLowerCase().includes(q) ||
+                                            u.email.toLowerCase().includes(q)
+                                        );
+                                    })
+                                    .map((member) => (
+                                        <div
+                                            key={member.id}
+                                            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] p-4"
+                                        >
+                                            <div>
+                                                <div className="flex items-center gap-2">
+                                                    <p className="font-display text-sm font-black uppercase">
+                                                        {member.name}
+                                                    </p>
+                                                    <span className="border border-foreground bg-white px-2 py-0.5 font-display text-[10px] font-extrabold uppercase">
+                                                        {member.role}
+                                                    </span>
+                                                </div>
+                                                <p className="text-xs text-muted-foreground">
+                                                    {member.email}
+                                                </p>
+                                            </div>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => setEditingMember(member)}
+                                                className="rounded-xl border border-[#DCD6CA] bg-white font-display text-xs font-extrabold uppercase"
+                                            >
+                                                <KeyRound className="h-3.5 w-3.5" />
+                                                Ubah Email / Password
+                                            </Button>
+                                        </div>
+                                    ))}
+                            </div>
+                        </div>
+                    )}
+
+                    <AdminEditCredentialsDialog
+                        targetUser={editingMember}
+                        open={Boolean(editingMember)}
+                        onOpenChange={(open) => {
+                            if (!open) setEditingMember(null);
+                        }}
+                        onUpdated={(updated) => {
+                            setManagedUsers((prev) =>
+                                prev.map((u) => (u.id === updated.id ? updated : u))
+                            );
+                        }}
+                    />
                 </TabsContent>
             </Tabs>
         </div>

@@ -55,10 +55,13 @@ func NewRouter(coord *syncs.Coordinator, frontendOrigin string, isProd bool) htt
 			authGroup.Post("/auth/login", s.handleLogin)
 			authGroup.Post("/auth/logout", s.handleLogout)
 			authGroup.Get("/auth/me", s.handleMe)
+			authGroup.Patch("/auth/me/email", s.handleChangeMyEmail)
+			authGroup.Patch("/auth/me/password", s.handleChangeMyPassword)
 		})
 		v1.Get("/admin/users", s.handleListUsers)
 		v1.Patch("/admin/users/{id}/role", s.handleUpdateUserRole)
 		v1.Patch("/admin/users/{id}/block", s.handleSetUserBlocked)
+		v1.Patch("/admin/users/{id}/credentials", s.handleAdminUpdateUserCredentials)
 		v1.Get("/admin/recipes", s.handleAdminListRecipes)
 
 		// Categories (4)

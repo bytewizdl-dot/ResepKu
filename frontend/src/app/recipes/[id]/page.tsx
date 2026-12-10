@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import {
     ArrowDown,
     Bookmark,
+    Calendar,
     Check,
     Clock,
     Edit,
@@ -74,6 +75,11 @@ export default function RecipeDetailPage() {
 
     // Report modal
     const [reportOpen, setReportOpen] = useState(false);
+    const [reportTarget, setReportTarget] = useState<{
+        id: string;
+        type: "recipe" | "review";
+        label?: string;
+    } | null>(null);
     const [reportReason, setReportReason] = useState("");
     const [reportError, setReportError] = useState<string | null>(null);
     const [submittingReport, setSubmittingReport] = useState(false);
@@ -120,20 +126,27 @@ export default function RecipeDetailPage() {
         }
     };
 
-    const handleOpenReport = () => {
+    const handleOpenReport = (target: {
+        id: string;
+        type: "recipe" | "review";
+        label?: string;
+    }) => {
         if (role === "visitor") {
             redirectToLogin();
             return;
         }
+        setReportTarget(target);
+        setReportReason("");
         setReportError(null);
         setReportOpen(true);
     };
 
     const handleSubmitReport = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!reportTarget) return;
         const parsed = reportSchema.safeParse({
-            target_id: recipeId,
-            target_type: "recipe",
+            target_id: reportTarget.id,
+            target_type: reportTarget.type,
             reason: reportReason,
         });
         if (!parsed.success) {
@@ -282,6 +295,17 @@ export default function RecipeDetailPage() {
                     <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                         Oleh {recipe.author_name}
                     </span>
+                    {recipe.created_at && (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                            <Calendar className="h-3.5 w-3.5" />
+                            Dibuat{" "}
+                            {new Date(recipe.created_at).toLocaleDateString("id-ID", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                            })}
+                        </span>
+                    )}
                 </div>
 
                 <h1 className="bb-heading mt-3 text-3xl leading-tight sm:text-5xl">
@@ -326,7 +350,13 @@ export default function RecipeDetailPage() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={handleOpenReport}
+                            onClick={() =>
+                                handleOpenReport({
+                                    id: recipeId,
+                                    type: "recipe",
+                                    label: recipe.title,
+                                })
+                            }
                             className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
                         >
                             <Flag className="h-4 w-4" />
@@ -597,6 +627,23 @@ export default function RecipeDetailPage() {
                                         </span>
                                         <div className="flex items-center gap-3">
                                             <StarRating rating={rev.rating} />
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={() =>
+                                                    handleOpenReport({
+                                                        id: rev.id,
+                                                        type: "review",
+                                                        label: rev.user_name,
+                                                    })
+                                                }
+                                                aria-label={`Laporkan ulasan ${rev.user_name}`}
+                                                className="h-7 px-2 text-xs font-bold text-muted-foreground hover:bg-amber-50 hover:text-foreground"
+                                            >
+                                                <Flag className="h-3.5 w-3.5" />
+                                                Laporkan
+                                            </Button>
                                             {canDeleteReview && (
                                                 <Button
                                                     type="button"
@@ -632,11 +679,14 @@ export default function RecipeDetailPage() {
                 <DialogContent className="border-2 border-foreground bg-white sm:rounded-none">
                     <DialogHeader>
                         <DialogTitle className="font-display text-xl font-black uppercase">
-                            Laporkan Resep
+                            {reportTarget?.type === "review"
+                                ? "Laporkan Ulasan"
+                                : "Laporkan Resep"}
                         </DialogTitle>
                         <DialogDescription>
-                            Beri tahu moderator jika resep ini mengandung konten tidak pantas,
-                            spam, atau informasi yang keliru.
+                            {reportTarget?.type === "review"
+                                ? `Beri tahu moderator jika ulasan dari ${reportTarget.label ?? "pengguna"} mengandung kata-kata kasar, spam, atau konten tidak pantas.`
+                                : "Beri tahu moderator jika resep ini mengandung konten tidak pantas, spam, atau informasi yang keliru."}
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={(e) => void handleSubmitReport(e)}>

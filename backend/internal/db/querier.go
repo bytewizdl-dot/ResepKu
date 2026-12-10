@@ -40,6 +40,7 @@ type Querier interface {
 	IsFavorited(ctx context.Context, arg IsFavoritedParams) (bool, error)
 	ListCategories(ctx context.Context) ([]Category, error)
 	ListFavoriteRecipeIDsByUser(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
+	ListFavoritesByUser(ctx context.Context, userID uuid.UUID) ([]ListFavoritesByUserRow, error)
 	ListIngredientsByRecipe(ctx context.Context, recipeID uuid.UUID) ([]RecipeIngredient, error)
 	ListRecipesByAuthor(ctx context.Context, authorID uuid.UUID) ([]Recipe, error)
 	ListRecipesFiltered(ctx context.Context, arg ListRecipesFilteredParams) ([]Recipe, error)
@@ -56,6 +57,8 @@ type Querier interface {
 	UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (Category, error)
 	UpdateRecipe(ctx context.Context, arg UpdateRecipeParams) (Recipe, error)
 	UpdateReportStatus(ctx context.Context, arg UpdateReportStatusParams) (Report, error)
+	UpdateUserEmail(ctx context.Context, arg UpdateUserEmailParams) (UpdateUserEmailRow, error)
+	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 	UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) (UpdateUserRoleRow, error)
 }
 

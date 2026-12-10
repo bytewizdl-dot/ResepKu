@@ -3,6 +3,7 @@ package favorite_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -23,6 +24,19 @@ func (m *mockFavoriteStore) ListFavoriteRecipeIDsByUser(_ context.Context, userI
 	for rid, ok := range m.pairs[userID] {
 		if ok {
 			out = append(out, rid)
+		}
+	}
+	return out, nil
+}
+
+func (m *mockFavoriteStore) ListFavoritesByUser(_ context.Context, userID uuid.UUID) ([]db.ListFavoritesByUserRow, error) {
+	var out []db.ListFavoritesByUserRow
+	for rid, ok := range m.pairs[userID] {
+		if ok {
+			out = append(out, db.ListFavoritesByUserRow{
+				RecipeID:  rid,
+				CreatedAt: time.Now(),
+			})
 		}
 	}
 	return out, nil

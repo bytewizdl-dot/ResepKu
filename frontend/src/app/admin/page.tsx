@@ -9,6 +9,7 @@ import {
     ExternalLink,
     EyeOff,
     FolderPlus,
+    KeyRound,
     Search,
     ShieldAlert,
     ShieldCheck,
@@ -16,6 +17,7 @@ import {
     Users,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AdminEditCredentialsDialog } from "@/components/AdminEditCredentialsDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,6 +58,9 @@ export default function AdminPage() {
     const [catDesc, setCatDesc] = useState("");
     const [catErrors, setCatErrors] = useState<Record<string, string>>({});
     const [savingCategory, setSavingCategory] = useState(false);
+
+    // User credentials dialog state
+    const [editingCredsUser, setEditingCredsUser] = useState<User | null>(null);
 
     const loadAdminData = useCallback(async () => {
         if (role !== "admin") {
@@ -602,6 +607,17 @@ export default function AdminPage() {
                                 </select>
                                 <Button
                                     type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={currentUser?.id === usr.id}
+                                    onClick={() => setEditingCredsUser(usr)}
+                                    className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
+                                >
+                                    <KeyRound className="h-3.5 w-3.5" />
+                                    Email / Password
+                                </Button>
+                                <Button
+                                    type="button"
                                     variant={usr.is_blocked ? "outline" : "destructive"}
                                     size="sm"
                                     disabled={currentUser?.id === usr.id}
@@ -616,6 +632,19 @@ export default function AdminPage() {
                     ))}
                 </TabsContent>
             </Tabs>
+
+            <AdminEditCredentialsDialog
+                targetUser={editingCredsUser}
+                open={Boolean(editingCredsUser)}
+                onOpenChange={(open) => {
+                    if (!open) setEditingCredsUser(null);
+                }}
+                onUpdated={(updated) => {
+                    setUsers((prev) =>
+                        prev.map((u) => (u.id === updated.id ? updated : u))
+                    );
+                }}
+            />
         </div>
     );
 }

@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -65,6 +66,38 @@ func (q *Queries) ListFavoriteRecipeIDsByUser(ctx context.Context, userID uuid.U
 			return nil, err
 		}
 		items = append(items, recipe_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFavoritesByUser = `-- name: ListFavoritesByUser :many
+SELECT recipe_id, created_at
+FROM favorites
+WHERE user_id = $1
+ORDER BY created_at DESC
+`
+
+type ListFavoritesByUserRow struct {
+	RecipeID  uuid.UUID `json:"recipe_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (q *Queries) ListFavoritesByUser(ctx context.Context, userID uuid.UUID) ([]ListFavoritesByUserRow, error) {
+	rows, err := q.db.Query(ctx, listFavoritesByUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFavoritesByUserRow
+	for rows.Next() {
+		var i ListFavoritesByUserRow
+		if err := rows.Scan(&i.RecipeID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -122,6 +122,61 @@ export const categorySchema = z.object({
 export type CategoryForm = z.infer<typeof categorySchema>;
 
 // ---------------------------------------------------------------------------
+// Account Management
+// ---------------------------------------------------------------------------
+
+export const changeEmailSchema = z.object({
+    email: z
+        .string()
+        .min(1, "Email baru wajib diisi.")
+        .email("Format email tidak valid."),
+    current_password: z
+        .string()
+        .min(1, "Password saat ini wajib diisi."),
+});
+export type ChangeEmailForm = z.infer<typeof changeEmailSchema>;
+
+export const changePasswordSchema = z
+    .object({
+        current_password: z
+            .string()
+            .min(1, "Password saat ini wajib diisi."),
+        new_password: z
+            .string()
+            .min(6, "Password baru minimal 6 karakter.")
+            .max(72, "Password baru terlalu panjang."),
+        confirm_password: z
+            .string()
+            .min(1, "Konfirmasi password wajib diisi."),
+    })
+    .refine((data) => data.new_password === data.confirm_password, {
+        message: "Konfirmasi password tidak cocok.",
+        path: ["confirm_password"],
+    });
+export type ChangePasswordForm = z.infer<typeof changePasswordSchema>;
+
+export const adminUpdateCredentialsSchema = z
+    .object({
+        email: z
+            .string()
+            .trim()
+            .email("Format email tidak valid.")
+            .optional()
+            .or(z.literal("")),
+        password: z
+            .string()
+            .min(6, "Password baru minimal 6 karakter.")
+            .max(72, "Password baru terlalu panjang.")
+            .optional()
+            .or(z.literal("")),
+    })
+    .refine((data) => Boolean(data.email?.trim() || data.password), {
+        message: "Isi minimal email baru atau password baru.",
+        path: ["email"],
+    });
+export type AdminUpdateCredentialsForm = z.infer<typeof adminUpdateCredentialsSchema>;
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 

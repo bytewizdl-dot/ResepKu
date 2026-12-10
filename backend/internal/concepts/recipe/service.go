@@ -3,6 +3,7 @@ package recipe
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -43,6 +44,7 @@ type Recipe struct {
 	CookTimeMinutes  int              `json:"cook_time_minutes"`
 	ImageURL         *string          `json:"image_url,omitempty"`
 	VisibilityStatus VisibilityStatus `json:"visibility_status"`
+	CreatedAt        time.Time        `json:"created_at"`
 	Ingredients      []Ingredient     `json:"ingredients"`
 	Steps            []Step           `json:"steps"`
 }
@@ -186,6 +188,7 @@ func (s *Service) hydrate(ctx context.Context, r db.Recipe) (Recipe, error) {
 		CookTimeMinutes:  int(r.CookTimeMinutes),
 		ImageURL:         img,
 		VisibilityStatus: VisibilityStatus(r.VisibilityStatus),
+		CreatedAt:        r.CreatedAt,
 		Ingredients:      outIngs,
 		Steps:            outSteps,
 	}, nil

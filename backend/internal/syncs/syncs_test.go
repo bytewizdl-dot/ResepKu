@@ -121,6 +121,26 @@ func (m *memStore) DeleteSessionsByUser(_ context.Context, userID uuid.UUID) err
 	}
 	return nil
 }
+func (m *memStore) UpdateUserEmail(_ context.Context, arg db.UpdateUserEmailParams) (db.UpdateUserEmailRow, error) {
+	u, ok := m.users[arg.ID]
+	if !ok {
+		return db.UpdateUserEmailRow{}, pgx.ErrNoRows
+	}
+	delete(m.byEmail, strings.ToLower(u.Email))
+	u.Email = arg.Email
+	m.users[arg.ID] = u
+	m.byEmail[strings.ToLower(u.Email)] = u.ID
+	return db.UpdateUserEmailRow{ID: u.ID, Name: u.Name, Email: u.Email, Role: u.Role, IsBlocked: u.IsBlocked, CreatedAt: u.CreatedAt}, nil
+}
+func (m *memStore) UpdateUserPassword(_ context.Context, arg db.UpdateUserPasswordParams) error {
+	u, ok := m.users[arg.ID]
+	if !ok {
+		return pgx.ErrNoRows
+	}
+	u.PasswordHash = arg.PasswordHash
+	m.users[arg.ID] = u
+	return nil
+}
 func (m *memStore) ListCategories(_ context.Context) ([]db.Category, error) {
 	var out []db.Category
 	for _, c := range m.categories {
@@ -260,6 +280,15 @@ func (m *memStore) ListFavoriteRecipeIDsByUser(_ context.Context, userID uuid.UU
 	for rid, ok := range m.favorites[userID] {
 		if ok {
 			out = append(out, rid)
+		}
+	}
+	return out, nil
+}
+func (m *memStore) ListFavoritesByUser(_ context.Context, userID uuid.UUID) ([]db.ListFavoritesByUserRow, error) {
+	var out []db.ListFavoritesByUserRow
+	for rid, ok := range m.favorites[userID] {
+		if ok {
+			out = append(out, db.ListFavoritesByUserRow{RecipeID: rid, CreatedAt: time.Now()})
 		}
 	}
 	return out, nil

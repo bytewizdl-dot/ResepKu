@@ -32,6 +32,17 @@ SET is_blocked = $2
 WHERE id = $1
 RETURNING id, name, email, role, is_blocked, created_at;
 
+-- name: UpdateUserEmail :one
+UPDATE users
+SET email = $2
+WHERE id = $1
+RETURNING id, name, email, role, is_blocked, created_at;
+
+-- name: UpdateUserPassword :exec
+UPDATE users
+SET password_hash = $2
+WHERE id = $1;
+
 -- name: CreateSession :one
 INSERT INTO sessions (token, user_id, expires_at)
 VALUES ($1, $2, $3)

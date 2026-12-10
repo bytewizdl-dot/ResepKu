@@ -27,6 +27,8 @@ type EnrichedRecipe struct {
 	CookTimeMinutes  int                     `json:"cook_time_minutes"`
 	ImageURL         *string                 `json:"image_url,omitempty"`
 	VisibilityStatus recipe.VisibilityStatus `json:"visibility_status"`
+	CreatedAt        time.Time               `json:"created_at"`
+	FavoritedAt      *time.Time              `json:"favorited_at,omitempty"`
 	AvgRating        float64                 `json:"avg_rating"`
 	ReviewCount      int                     `json:"review_count"`
 	Ingredients      []recipe.Ingredient     `json:"ingredients"`
@@ -123,6 +125,7 @@ func (c *Coordinator) enrichRecipe(ctx context.Context, r recipe.Recipe) Enriche
 		CookTimeMinutes:  r.CookTimeMinutes,
 		ImageURL:         r.ImageURL,
 		VisibilityStatus: r.VisibilityStatus,
+		CreatedAt:        r.CreatedAt,
 		AvgRating:        stats.AvgRating,
 		ReviewCount:      stats.ReviewCount,
 		Ingredients:      r.Ingredients,
@@ -264,17 +267,20 @@ func (c *Coordinator) ListFavorites(ctx context.Context, user *auth.User) ([]Enr
 	if err := requireMemberOrAdmin(user); err != nil {
 		return nil, err
 	}
-	ids, err := c.Favorite.ListUserFavorites(ctx, user.ID)
+	entries, err := c.Favorite.ListUserFavoriteEntries(ctx, user.ID)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]EnrichedRecipe, 0, len(ids))
-	for _, id := range ids {
-		rec, err := c.Recipe.GetRecipe(ctx, id)
+	out := make([]EnrichedRecipe, 0, len(entries))
+	for _, entry := range entries {
+		rec, err := c.Recipe.GetRecipe(ctx, entry.RecipeID)
 		if err != nil || rec.VisibilityStatus != recipe.VisibilityPublished {
 			continue
 		}
-		out = append(out, c.enrichRecipe(ctx, rec))
+		enriched := c.enrichRecipe(ctx, rec)
+		favAt := entry.CreatedAt
+		enriched.FavoritedAt = &favAt
+		out = append(out, enriched)
 	}
 	return out, nil
 }
@@ -489,4 +495,25 @@ func (c *Coordinator) SetUserBlocked(ctx context.Context, admin *auth.User, targ
 		return auth.User{}, shared.ErrValidation
 	}
 	return c.Auth.SetUserBlocked(ctx, targetUserID, blocked)
+}
+
+func (c *Coordinator) ChangeMyEmail(ctx context.Context, user *auth.User, newEmail, currentPassword string) (auth.User, error) {
+	if err := requireMemberOrAdmin(user); err != nil {
+		return auth.User{}, err
+	}
+	return c.Auth.ChangeEmail(ctx, user.ID, newEmail, currentPassword)
+}
+
+func (c *Coordinator) ChangeMyPassword(ctx context.Context, user *auth.User, currentPassword, newPassword string) error {
+	if err := requireMemberOrAdmin(user); err != nil {
+		return err
+	}
+	return c.Auth.ChangePassword(ctx, user.ID, currentPassword, newPassword)
+}
+
+func (c *Coordinator) AdminUpdateUserCredentials(ctx context.Context, admin *auth.User, targetUserID uuid.UUID, newEmail, newPassword *string) (auth.User, error) {
+	if err := requireAdmin(admin); err != nil {
+		return auth.User{}, err
+	}
+	return c.Auth.AdminUpdateCredentials(ctx, targetUserID, newEmail, newPassword)
 }

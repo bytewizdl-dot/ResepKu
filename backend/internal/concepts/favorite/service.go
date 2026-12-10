@@ -2,14 +2,21 @@ package favorite
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/resepku/backend/internal/db"
 )
 
+type Favorite struct {
+	RecipeID  uuid.UUID `json:"recipe_id"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type Store interface {
 	ListFavoriteRecipeIDsByUser(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
+	ListFavoritesByUser(ctx context.Context, userID uuid.UUID) ([]db.ListFavoritesByUserRow, error)
 	IsFavorited(ctx context.Context, arg db.IsFavoritedParams) (bool, error)
 	AddFavorite(ctx context.Context, arg db.AddFavoriteParams) error
 	RemoveFavorite(ctx context.Context, arg db.RemoveFavoriteParams) error
@@ -26,6 +33,21 @@ func NewService(store Store) *Service {
 
 func (s *Service) ListUserFavorites(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
 	return s.store.ListFavoriteRecipeIDsByUser(ctx, userID)
+}
+
+func (s *Service) ListUserFavoriteEntries(ctx context.Context, userID uuid.UUID) ([]Favorite, error) {
+	rows, err := s.store.ListFavoritesByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Favorite, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, Favorite{
+			RecipeID:  r.RecipeID,
+			CreatedAt: r.CreatedAt,
+		})
+	}
+	return out, nil
 }
 
 // ToggleFavorite adds or removes a recipe from the user's favorites.

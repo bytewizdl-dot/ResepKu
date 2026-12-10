@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+    adminUpdateCredentialsSchema,
     categorySchema,
+    changeEmailSchema,
+    changePasswordSchema,
     loginSchema,
     recipeSchema,
     registerSchema,
@@ -74,6 +77,13 @@ describe("Zod validation schemas", () => {
         ).toBe(true);
         expect(
             reportSchema.safeParse({
+                target_id: "rev-1",
+                target_type: "review",
+                reason: "Ulasan mengandung kata kasar.",
+            }).success
+        ).toBe(true);
+        expect(
+            reportSchema.safeParse({
                 target_id: "id-1",
                 target_type: "user",
                 reason: "Spam",
@@ -90,6 +100,43 @@ describe("Zod validation schemas", () => {
         ).toBe(true);
         expect(
             categorySchema.safeParse({ name: "A", description: "123" }).success
+        ).toBe(false);
+    });
+
+    it("account management schemas validate email, password, and admin updates", () => {
+        expect(
+            changeEmailSchema.safeParse({
+                email: "baru@resepku.id",
+                current_password: "Password123!",
+            }).success
+        ).toBe(true);
+        expect(
+            changeEmailSchema.safeParse({ email: "invalid", current_password: "" }).success
+        ).toBe(false);
+
+        expect(
+            changePasswordSchema.safeParse({
+                current_password: "Password123!",
+                new_password: "NewPassword123!",
+                confirm_password: "NewPassword123!",
+            }).success
+        ).toBe(true);
+        expect(
+            changePasswordSchema.safeParse({
+                current_password: "Password123!",
+                new_password: "NewPassword123!",
+                confirm_password: "DifferentPassword!",
+            }).success
+        ).toBe(false);
+
+        expect(
+            adminUpdateCredentialsSchema.safeParse({
+                email: "member.baru@resepku.id",
+                password: "",
+            }).success
+        ).toBe(true);
+        expect(
+            adminUpdateCredentialsSchema.safeParse({ email: "", password: "" }).success
         ).toBe(false);
     });
 });

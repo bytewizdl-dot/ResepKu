@@ -60,6 +60,8 @@ export interface Recipe {
     cook_time_minutes: number;
     image_url?: string;
     visibility_status: "published" | "hidden";
+    created_at?: string;
+    favorited_at?: string;
     avg_rating: number;
     review_count: number;
     ingredients: Ingredient[];
@@ -142,3 +144,18 @@ export interface ReportInput {
 export type CategoryInput = Omit<Category, "id">;
 
 export type ReportAction = "dismiss" | "hide";
+
+export interface ChangeEmailPayload {
+    email: string;
+    current_password: string;
+}
+
+export interface ChangePasswordPayload {
+    current_password: string;
+    new_password: string;
+}
+
+export interface AdminUpdateCredentialsPayload {
+    email?: string;
+    password?: string;
+}
