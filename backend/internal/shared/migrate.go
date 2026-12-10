@@ -74,5 +74,27 @@ func EnsureSchema(ctx context.Context, pool *pgxpool.Pool, migrationPath string)
 		}
 	}
 
+	var hasReportNotifTypes bool
+	if err := pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM pg_constraint c
+			JOIN pg_class t ON t.oid = c.conrelid
+			JOIN pg_namespace n ON n.oid = t.relnamespace
+			WHERE n.nspname = 'public'
+			  AND t.relname = 'notifications'
+			  AND c.conname = 'notifications_type_check'
+			  AND pg_get_constraintdef(c.oid) LIKE '%review_reported%'
+			  AND pg_get_constraintdef(c.oid) LIKE '%recipe_reported%'
+		)
+	`).Scan(&hasReportNotifTypes); err != nil {
+		return fmt.Errorf("cek constraint tipe notifikasi: %w", err)
+	}
+	if !hasReportNotifTypes {
+		if err := execGooseUp(ctx, pool, filepath.Join(filepath.Dir(migrationPath), "004_admin_report_notifications.sql")); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }

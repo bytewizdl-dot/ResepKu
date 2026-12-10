@@ -202,6 +202,21 @@ func (c *Coordinator) ListMyRecipes(ctx context.Context, user *auth.User) ([]Enr
 	return out, nil
 }
 
+func (c *Coordinator) notifyAdmins(ctx context.Context, recipeID *uuid.UUID, notifType notification.Type, title, message string) {
+	if c.Notification == nil || c.Auth == nil {
+		return
+	}
+	users, err := c.Auth.ListUsers(ctx)
+	if err != nil {
+		return
+	}
+	for _, u := range users {
+		if u.Role == auth.RoleAdmin && !u.IsBlocked {
+			_, _ = c.Notification.Notify(ctx, u.ID, recipeID, notifType, title, message)
+		}
+	}
+}
+
 func (c *Coordinator) CreateRecipe(ctx context.Context, user *auth.User, in recipe.RecipeInput) (EnrichedRecipe, error) {
 	if err := requireMemberOrAdmin(user); err != nil {
 		return EnrichedRecipe{}, err
@@ -227,6 +242,13 @@ func (c *Coordinator) CreateRecipe(ctx context.Context, user *auth.User, in reci
 			notification.TypeRecipePending,
 			"Resep Menunggu Verifikasi",
 			fmt.Sprintf("Resep \"%s\" sedang dalam moderasi oleh admin.", rec.Title),
+		)
+		c.notifyAdmins(
+			ctx,
+			&rid,
+			notification.TypeRecipePending,
+			"Pengajuan Resep Baru",
+			fmt.Sprintf("%s mengajukan resep \"%s\" untuk diverifikasi.", user.Name, rec.Title),
 		)
 	}
 	return c.enrichRecipe(ctx, rec), nil
@@ -262,6 +284,13 @@ func (c *Coordinator) UpdateRecipe(ctx context.Context, user *auth.User, id uuid
 					notification.TypeRecipePending,
 					"Resep Diajukan Ulang",
 					fmt.Sprintf("Resep \"%s\" sedang dalam moderasi ulang oleh admin.", updated.Title),
+				)
+				c.notifyAdmins(
+					ctx,
+					&rid,
+					notification.TypeRecipePending,
+					"Pengajuan Ulang Resep",
+					fmt.Sprintf("%s mengajukan ulang resep \"%s\" untuk diverifikasi.", user.Name, updated.Title),
 				)
 			}
 		}
@@ -416,19 +445,52 @@ func (c *Coordinator) SubmitReport(ctx context.Context, user *auth.User, targetI
 	if err := requireMemberOrAdmin(user); err != nil {
 		return moderation.Report{}, err
 	}
+	var (
+		notifRecipeID *uuid.UUID
+		notifType     notification.Type
+		notifTitle    string
+		notifTarget   string
+	)
 	switch targetType {
 	case moderation.TargetRecipe:
-		if _, err := c.Recipe.GetRecipe(ctx, targetID); err != nil {
+		rec, err := c.Recipe.GetRecipe(ctx, targetID)
+		if err != nil {
 			return moderation.Report{}, shared.ErrNotFound
 		}
+		rid := rec.ID
+		notifRecipeID = &rid
+		notifType = notification.TypeRecipeReported
+		notifTitle = "Laporan Resep Baru"
+		notifTarget = fmt.Sprintf("resep \"%s\"", rec.Title)
 	case moderation.TargetReview:
-		if _, err := c.Review.GetReview(ctx, targetID); err != nil {
+		rv, err := c.Review.GetReview(ctx, targetID)
+		if err != nil {
 			return moderation.Report{}, shared.ErrNotFound
+		}
+		rid := rv.RecipeID
+		notifRecipeID = &rid
+		notifType = notification.TypeReviewReported
+		notifTitle = "Laporan Ulasan Baru"
+		if rec, err := c.Recipe.GetRecipe(ctx, rv.RecipeID); err == nil {
+			notifTarget = fmt.Sprintf("ulasan pada resep \"%s\"", rec.Title)
+		} else {
+			notifTarget = "sebuah ulasan"
 		}
 	default:
 		return moderation.Report{}, shared.ErrValidation
 	}
-	return c.Moderation.SubmitReport(ctx, user.ID, targetID, targetType, reason)
+	rep, err := c.Moderation.SubmitReport(ctx, user.ID, targetID, targetType, reason)
+	if err != nil {
+		return moderation.Report{}, err
+	}
+	c.notifyAdmins(
+		ctx,
+		notifRecipeID,
+		notifType,
+		notifTitle,
+		fmt.Sprintf("%s melaporkan %s: %s", user.Name, notifTarget, rep.Reason),
+	)
+	return rep, nil
 }
 
 func (c *Coordinator) ListReports(ctx context.Context, admin *auth.User) ([]EnrichedReport, error) {

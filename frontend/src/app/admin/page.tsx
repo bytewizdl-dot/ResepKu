@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
     Ban,
     Check,
@@ -54,8 +55,31 @@ import {
 import { categorySchema, zodFieldErrors } from "@/lib/validation";
 import type { Category, Recipe, Report, ReportAction, Role, User } from "@/types";
 
+const ADMIN_TABS = new Set(["moderasi-resep", "laporan", "resep", "kategori", "pengguna"]);
+
+function AdminTabSync({
+    onTabChange,
+    onRefresh,
+}: {
+    onTabChange: (tab: string) => void;
+    onRefresh: () => void;
+}) {
+    const searchParams = useSearchParams();
+    const tabParam = searchParams.get("tab");
+
+    useEffect(() => {
+        if (tabParam && ADMIN_TABS.has(tabParam)) {
+            onTabChange(tabParam);
+            onRefresh();
+        }
+    }, [tabParam, onTabChange, onRefresh]);
+
+    return null;
+}
+
 export default function AdminPage() {
     const { user: currentUser, role, loading: authLoading, isOfflineDemo, switchDemoRole } = useAuth();
+    const [activeTab, setActiveTab] = useState("moderasi-resep");
 
     const [reports, setReports] = useState<Report[]>([]);
     const [pendingRecipes, setPendingRecipes] = useState<Recipe[]>([]);
@@ -232,6 +256,12 @@ export default function AdminPage() {
         }
     };
 
+    const handleTabRefresh = useCallback(() => {
+        if (!authLoading && role === "admin") {
+            void loadAdminData();
+        }
+    }, [authLoading, role, loadAdminData]);
+
     if (authLoading) {
         return (
             <div className="container mx-auto px-4 py-10">
@@ -273,6 +303,12 @@ export default function AdminPage() {
 
     return (
         <div className="container mx-auto px-4 py-10">
+            <Suspense fallback={null}>
+                <AdminTabSync
+                    onTabChange={setActiveTab}
+                    onRefresh={handleTabRefresh}
+                />
+            </Suspense>
             <div className="border-b-2 border-foreground pb-6">
                 <div className="inline-flex items-center gap-2 border border-foreground bg-primary px-2.5 py-0.5 font-display text-xs font-extrabold uppercase">
                     <ShieldCheck className="h-3.5 w-3.5" />
@@ -283,7 +319,7 @@ export default function AdminPage() {
                 </h1>
             </div>
 
-            <Tabs defaultValue="moderasi-resep" className="mt-8">
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-8">
                 <TabsList className="h-auto flex-wrap rounded-xl border border-[#E7E2D8] bg-[#F7F5F0] p-1">
                     <TabsTrigger
                         value="moderasi-resep"

@@ -78,6 +78,21 @@ export function Navbar() {
         void loadNotifications();
     }, [loadNotifications, pathname]);
 
+    useEffect(() => {
+        if (!user || role === "visitor") return;
+        const handleFocus = () => {
+            void loadNotifications();
+        };
+        window.addEventListener("focus", handleFocus);
+        const timer = window.setInterval(() => {
+            void loadNotifications();
+        }, 30000);
+        return () => {
+            window.removeEventListener("focus", handleFocus);
+            window.clearInterval(timer);
+        };
+    }, [user, role, loadNotifications]);
+
     const handleNotificationClick = async (notif: NotificationItem) => {
         if (!notif.is_read) {
             try {
@@ -88,6 +103,16 @@ export function Navbar() {
                 setUnreadCount((c) => Math.max(0, c - 1));
             } catch {
                 // ignore
+            }
+        }
+        if (role === "admin") {
+            if (notif.type === "recipe_pending") {
+                router.push("/admin?tab=moderasi-resep");
+                return;
+            }
+            if (notif.type === "review_reported" || notif.type === "recipe_reported") {
+                router.push("/admin?tab=laporan");
+                return;
             }
         }
         if (notif.recipe_id) {

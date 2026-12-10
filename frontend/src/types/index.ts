@@ -164,7 +164,9 @@ export interface AdminUpdateCredentialsPayload {
 export type NotificationType =
     | "recipe_pending"
     | "recipe_approved"
-    | "recipe_rejected";
+    | "recipe_rejected"
+    | "review_reported"
+    | "recipe_reported";
 
 export interface NotificationItem {
     id: string;

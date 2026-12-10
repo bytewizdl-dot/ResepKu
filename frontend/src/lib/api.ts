@@ -17,6 +17,7 @@ import type {
     LoginPayload,
     NotificationItem,
     NotificationsResponse,
+    NotificationType,
     PaginationMeta,
     Recipe,
     RecipeInput,
@@ -100,6 +101,34 @@ export function getDemoRole(): Role {
 export function setDemoRole(role: Role): void {
     if (!isBrowser()) return;
     window.localStorage.setItem(STORAGE_KEYS.demoRole, role);
+}
+
+function makeMockNotifId(): string {
+    return `notif-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function appendMockAdminNotifications(params: {
+    recipeId?: string;
+    type: NotificationType;
+    title: string;
+    message: string;
+}): void {
+    const users = readStore<User[]>(STORAGE_KEYS.users, MOCK_USERS);
+    const admins = users.filter((u) => u.role === "admin" && !u.is_blocked);
+    if (admins.length === 0) return;
+    const existing = readStore<NotificationItem[]>(STORAGE_KEYS.notifications, []);
+    const now = new Date().toISOString();
+    const created: NotificationItem[] = admins.map((admin) => ({
+        id: makeMockNotifId(),
+        user_id: admin.id,
+        recipe_id: params.recipeId,
+        type: params.type,
+        title: params.title,
+        message: params.message,
+        is_read: false,
+        created_at: now,
+    }));
+    writeStore(STORAGE_KEYS.notifications, [...created, ...existing]);
 }
 
 function getCurrentDemoUser(): User | null {
@@ -422,7 +451,7 @@ export async function createRecipe(input: RecipeInput): Promise<Recipe> {
             if (newRecipe.visibility_status === "pending") {
                 const notifs = readStore<NotificationItem[]>(STORAGE_KEYS.notifications, []);
                 const pendingNotif: NotificationItem = {
-                    id: `notif-${Date.now()}`,
+                    id: makeMockNotifId(),
                     user_id: currentUser.id,
                     recipe_id: newRecipe.id,
                     type: "recipe_pending",
@@ -432,6 +461,12 @@ export async function createRecipe(input: RecipeInput): Promise<Recipe> {
                     created_at: new Date().toISOString(),
                 };
                 writeStore(STORAGE_KEYS.notifications, [pendingNotif, ...notifs]);
+                appendMockAdminNotifications({
+                    recipeId: newRecipe.id,
+                    type: "recipe_pending",
+                    title: "Pengajuan Resep Baru",
+                    message: `${currentUser.name} mengajukan resep "${newRecipe.title}" untuk diverifikasi.`,
+                });
             }
             return newRecipe;
         }
@@ -450,10 +485,16 @@ export async function updateRecipe(id: string, input: RecipeInput): Promise<Reci
         () => {
             const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
             const categories = readStore<Category[]>(STORAGE_KEYS.categories, MOCK_CATEGORIES);
+            const currentUser = getCurrentDemoUser();
             const cat = categories.find((c) => c.id === input.category_id);
             let updatedRecipe: Recipe | null = null;
+            let wasRejectedResubmit = false;
             const next = recipes.map((r) => {
                 if (r.id !== id) return r;
+                const resubmit = currentUser?.role === "member" && r.visibility_status === "rejected";
+                if (resubmit) {
+                    wasRejectedResubmit = true;
+                }
                 updatedRecipe = {
                     ...r,
                     title: input.title,
@@ -463,6 +504,7 @@ export async function updateRecipe(id: string, input: RecipeInput): Promise<Reci
                     servings: input.servings,
                     cook_time_minutes: input.cook_time_minutes,
                     image_url: input.image_url?.trim() || undefined,
+                    ...(resubmit ? { visibility_status: "pending" as const, moderation_note: "" } : {}),
                     ingredients: input.ingredients.map((ing, idx) => ({ ...ing, id: `ing-${id}-${idx}-${Date.now()}` })),
                     steps: input.steps.map((st, idx) => ({ ...st, step_number: idx + 1, id: `step-${id}-${idx}-${Date.now()}` })),
                 };
@@ -470,7 +512,28 @@ export async function updateRecipe(id: string, input: RecipeInput): Promise<Reci
             });
             writeStore(STORAGE_KEYS.recipes, next);
             if (!updatedRecipe) throw new Error("Resep tidak ditemukan");
-            return updatedRecipe;
+            const saved = updatedRecipe as Recipe;
+            if (wasRejectedResubmit && currentUser) {
+                const notifs = readStore<NotificationItem[]>(STORAGE_KEYS.notifications, []);
+                const pendingNotif: NotificationItem = {
+                    id: makeMockNotifId(),
+                    user_id: saved.author_id,
+                    recipe_id: saved.id,
+                    type: "recipe_pending",
+                    title: "Resep Diajukan Ulang",
+                    message: `Resep "${saved.title}" sedang dalam moderasi ulang oleh admin.`,
+                    is_read: false,
+                    created_at: new Date().toISOString(),
+                };
+                writeStore(STORAGE_KEYS.notifications, [pendingNotif, ...notifs]);
+                appendMockAdminNotifications({
+                    recipeId: saved.id,
+                    type: "recipe_pending",
+                    title: "Pengajuan Ulang Resep",
+                    message: `${currentUser.name} mengajukan ulang resep "${saved.title}" untuk diverifikasi.`,
+                });
+            }
+            return saved;
         }
     );
 }
@@ -701,6 +764,28 @@ export async function createReport(input: ReportInput): Promise<Report> {
                 status: "pending",
             };
             writeStore(STORAGE_KEYS.reports, [created, ...reports]);
+            const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+            if (input.target_type === "review") {
+                const reviews = readStore<Review[]>(STORAGE_KEYS.reviews, MOCK_REVIEWS);
+                const rv = reviews.find((v) => v.id === input.target_id);
+                const rec = rv ? recipes.find((r) => r.id === rv.recipe_id) : undefined;
+                const targetLabel = rec ? `ulasan pada resep "${rec.title}"` : "sebuah ulasan";
+                appendMockAdminNotifications({
+                    recipeId: rv?.recipe_id,
+                    type: "review_reported",
+                    title: "Laporan Ulasan Baru",
+                    message: `${current.name} melaporkan ${targetLabel}: ${created.reason}`,
+                });
+            } else {
+                const rec = recipes.find((r) => r.id === input.target_id);
+                const targetLabel = rec ? `resep "${rec.title}"` : "sebuah resep";
+                appendMockAdminNotifications({
+                    recipeId: input.target_id,
+                    type: "recipe_reported",
+                    title: "Laporan Resep Baru",
+                    message: `${current.name} melaporkan ${targetLabel}: ${created.reason}`,
+                });
+            }
             return created;
         }
     );

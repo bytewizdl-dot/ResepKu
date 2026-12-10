@@ -551,6 +551,9 @@ func TestSyncsCoordinator(t *testing.T) {
 		if pending, err := coord.ListPendingRecipes(ctx, admin); err != nil || len(pending) != 1 {
 			t.Fatalf("expected 1 pending recipe, got %d (%v)", len(pending), err)
 		}
+		if adminNotifs, adminUnread, err := coord.ListMyNotifications(ctx, admin); err != nil || len(adminNotifs) != 1 || adminUnread != 1 || adminNotifs[0].Type != notification.TypeRecipePending {
+			t.Fatalf("expected 1 unread recipe_pending notification for admin, got len=%d unread=%d err=%v", len(adminNotifs), adminUnread, err)
+		}
 		// Admin approves so recipe becomes published and member gets notification
 		approved, err := coord.ModerateRecipe(ctx, admin, rec.ID, "approve", "")
 		if err != nil || approved.VisibilityStatus != recipe.VisibilityPublished {
@@ -590,6 +593,20 @@ func TestSyncsCoordinator(t *testing.T) {
 		repRev, err := coord.SubmitReport(ctx, sari, rv.ID, moderation.TargetReview, "Spam review")
 		if err != nil {
 			t.Fatalf("submit review report: %v", err)
+		}
+		if adminNotifs, _, err := coord.ListMyNotifications(ctx, admin); err != nil {
+			t.Fatalf("list admin notifs failed: %v", err)
+		} else {
+			foundReviewReport := false
+			for _, n := range adminNotifs {
+				if n.Type == notification.TypeReviewReported && n.RecipeID != nil && *n.RecipeID == rec.ID {
+					foundReviewReport = true
+					break
+				}
+			}
+			if !foundReviewReport {
+				t.Fatalf("expected review_reported notification for admin with recipeID %s, got %+v", rec.ID, adminNotifs)
+			}
 		}
 		if _, err := coord.ListReports(ctx, sari); err != shared.ErrForbidden {
 			t.Fatalf("want ErrForbidden")
@@ -703,6 +720,38 @@ func TestSyncsCoordinator(t *testing.T) {
 			t.Fatalf("want ErrValidation")
 		}
 		repRec, _ := coord.SubmitReport(ctx, budi, rec.ID, moderation.TargetRecipe, "Takaran salah.")
+		if adminNotifs, _, err := coord.ListMyNotifications(ctx, admin); err != nil {
+			t.Fatalf("list admin notifs failed: %v", err)
+		} else {
+			foundRecipeReport := false
+			for _, n := range adminNotifs {
+				if n.Type == notification.TypeRecipeReported && n.RecipeID != nil && *n.RecipeID == rec.ID {
+					foundRecipeReport = true
+					break
+				}
+			}
+			if !foundRecipeReport {
+				t.Fatalf("expected recipe_reported notification for admin with recipeID %s, got %+v", rec.ID, adminNotifs)
+			}
+		}
+		// Reject then member edits to resubmit -> admin gets resubmission notification
+		_, _ = coord.ModerateRecipe(ctx, admin, rec.ID, "reject", "Kurang lengkap")
+		if _, err := coord.UpdateRecipe(ctx, sari, rec.ID, in); err != nil {
+			t.Fatalf("resubmit update failed: %v", err)
+		}
+		if adminNotifs, _, err := coord.ListMyNotifications(ctx, admin); err != nil {
+			t.Fatalf("list admin notifs failed: %v", err)
+		} else {
+			resubmitCount := 0
+			for _, n := range adminNotifs {
+				if n.Type == notification.TypeRecipePending && n.Title == "Pengajuan Ulang Resep" {
+					resubmitCount++
+				}
+			}
+			if resubmitCount == 0 {
+				t.Fatalf("expected resubmission notification for admin, got %+v", adminNotifs)
+			}
+		}
 		if reps, err := coord.ListReports(ctx, admin); err != nil || len(reps) == 0 {
 			t.Fatalf("list reports failed: %v", err)
 		}

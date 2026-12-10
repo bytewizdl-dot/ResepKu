@@ -230,6 +230,12 @@ func TestHTTPIntegration(t *testing.T) {
 			t.Fatalf("expected pending notification, got %d: %s", notifRes.Code, notifRes.Body.String())
 		}
 
+		// Admin also receives pending recipe notification
+		adminNotifRes := doReq(t, h, http.MethodGet, "/api/v1/notifications", nil, adminCookie)
+		if adminNotifRes.Code != http.StatusOK || !strings.Contains(adminNotifRes.Body.String(), "Pengajuan Resep Baru") {
+			t.Fatalf("expected admin pending recipe notification, got %d: %s", adminNotifRes.Code, adminNotifRes.Body.String())
+		}
+
 		// Admin approves the pending recipe
 		modRes := doReq(t, h, http.MethodPatch, "/api/v1/admin/recipes/"+recipeID+"/moderate", map[string]any{
 			"decision": "approve",
@@ -256,6 +262,22 @@ func TestHTTPIntegration(t *testing.T) {
 		}, memberCookie)
 		if revRes.Code != http.StatusCreated {
 			t.Fatalf("add review failed: %d %s", revRes.Code, revRes.Body.String())
+		}
+		var revEnv struct {
+			Data syncs.EnrichedReview `json:"data"`
+		}
+		_ = json.Unmarshal(revRes.Body.Bytes(), &revEnv)
+		repRevRes := doReq(t, h, http.MethodPost, "/api/v1/reports", map[string]any{
+			"target_id":   revEnv.Data.ID.String(),
+			"target_type": "review",
+			"reason":      "Ulasan ini mengandung spam.",
+		}, memberCookie)
+		if repRevRes.Code != http.StatusCreated {
+			t.Fatalf("submit review report failed: %d %s", repRevRes.Code, repRevRes.Body.String())
+		}
+		adminNotifRes := doReq(t, h, http.MethodGet, "/api/v1/notifications", nil, adminCookie)
+		if adminNotifRes.Code != http.StatusOK || !strings.Contains(adminNotifRes.Body.String(), "review_reported") {
+			t.Fatalf("expected review_reported notification for admin, got %d: %s", adminNotifRes.Code, adminNotifRes.Body.String())
 		}
 	})
 

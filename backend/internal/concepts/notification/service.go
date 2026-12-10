@@ -18,6 +18,8 @@ const (
 	TypeRecipePending  Type = "recipe_pending"
 	TypeRecipeApproved Type = "recipe_approved"
 	TypeRecipeRejected Type = "recipe_rejected"
+	TypeReviewReported Type = "review_reported"
+	TypeRecipeReported Type = "recipe_reported"
 )
 
 type Notification struct {
@@ -71,7 +73,9 @@ func (s *Service) Notify(ctx context.Context, userID uuid.UUID, recipeID *uuid.U
 	if userID == uuid.Nil || title == "" || message == "" {
 		return Notification{}, shared.ErrValidation
 	}
-	if notifType != TypeRecipePending && notifType != TypeRecipeApproved && notifType != TypeRecipeRejected {
+	switch notifType {
+	case TypeRecipePending, TypeRecipeApproved, TypeRecipeRejected, TypeReviewReported, TypeRecipeReported:
+	default:
 		return Notification{}, shared.ErrValidation
 	}
 
