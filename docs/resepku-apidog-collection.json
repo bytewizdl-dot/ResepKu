@@ -1,0 +1,629 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-e5f6-4789-abcd-resepku00001",
+    "name": "Resepku End-to-End Test Scenario",
+    "description": "Koleksi lengkap 28 langkah pengujian seluruh endpoint Resepku API (Visitor -> Member -> Admin) dengan variable extraction & status assertions otomatis.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "cat_id", "value": "" },
+    { "key": "recipe_id", "value": "" },
+    { "key": "my_recipe_id", "value": "" },
+    { "key": "review_id", "value": "" },
+    { "key": "report_id", "value": "" },
+    { "key": "target_user_id", "value": "" },
+    { "key": "new_cat_id", "value": "" },
+    { "key": "reg_email", "value": "" },
+    { "key": "cat_name", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01. Health check",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/healthz", "host": ["{{baseUrl}}"], "path": ["healthz"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. List all categories",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/v1/categories", "host": ["{{baseUrl}}"], "path": ["api", "v1", "categories"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+              "const json = pm.response.json();",
+              "if (json.data && json.data.length > 0) { pm.collectionVariables.set('cat_id', json.data[0].id); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Search and filter recipes",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/recipes?page=1&limit=6",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "recipes"],
+          "query": [
+            { "key": "page", "value": "1" },
+            { "key": "limit", "value": "6" }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+              "const json = pm.response.json();",
+              "if (json.data && json.data.length > 0) { pm.collectionVariables.set('recipe_id', json.data[0].id); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Get recipe detail",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/v1/recipes/{{recipe_id}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "recipes", "{{recipe_id}}"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. List visible reviews for a recipe",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/v1/recipes/{{recipe_id}}/reviews", "host": ["{{baseUrl}}"], "path": ["api", "v1", "recipes", "{{recipe_id}}", "reviews"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Register new member account",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Tester Kos\",\n  \"email\": \"{{reg_email}}\",\n  \"password\": \"Password123!\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "register"] }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('reg_email', 'tester' + Date.now() + '@resepku.id');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 201', function () { pm.response.to.have.status(201); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. Login as member (Sari)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"sari@resepku.id\",\n  \"password\": \"Password123!\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "login"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08. Get current authenticated user",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/v1/auth/me", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "me"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09. Create a new recipe",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Telur Dadar Kos\",\n  \"description\": \"Telur dadar gurih hemat untuk akhir bulan.\",\n  \"category_id\": \"{{cat_id}}\",\n  \"servings\": 1,\n  \"cook_time_minutes\": 10,\n  \"ingredients\": [\n    { \"qty\": 2, \"unit\": \"butir\", \"name\": \"telur\" }\n  ],\n  \"steps\": [\n    { \"step_number\": 1, \"instruction\": \"Kocok telur lalu goreng hingga matang.\" }\n  ]\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/recipes", "host": ["{{baseUrl}}"], "path": ["api", "v1", "recipes"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 201', function () { pm.response.to.have.status(201); });",
+              "const json = pm.response.json();",
+              "if (json.data && json.data.id) { pm.collectionVariables.set('my_recipe_id', json.data.id); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. List my recipes",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/v1/recipes/mine", "host": ["{{baseUrl}}"], "path": ["api", "v1", "recipes", "mine"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Update my recipe",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Telur Dadar Kos Spesial\",\n  \"description\": \"Telur dadar gurih dengan daun bawang.\",\n  \"category_id\": \"{{cat_id}}\",\n  \"servings\": 2,\n  \"cook_time_minutes\": 12,\n  \"ingredients\": [\n    { \"qty\": 2, \"unit\": \"butir\", \"name\": \"telur\" },\n    { \"qty\": 1, \"unit\": \"batang\", \"name\": \"daun bawang\" }\n  ],\n  \"steps\": [\n    { \"step_number\": 1, \"instruction\": \"Kocok telur dengan irisan daun bawang lalu goreng.\" }\n  ]\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/recipes/{{my_recipe_id}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "recipes", "{{my_recipe_id}}"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Toggle favorite recipe",
+      "request": {
+        "method": "POST",
+        "url": { "raw": "{{baseUrl}}/api/v1/favorites/{{recipe_id}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "favorites", "{{recipe_id}}"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. List current user favorites",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/v1/favorites", "host": ["{{baseUrl}}"], "path": ["api", "v1", "favorites"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. Remove recipe from favorites",
+      "request": {
+        "method": "DELETE",
+        "url": { "raw": "{{baseUrl}}/api/v1/favorites/{{recipe_id}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "favorites", "{{recipe_id}}"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15. Add review to recipe",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"rating\": 5,\n  \"comment\": \"Mantap dan gampang banget!\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/recipes/{{recipe_id}}/reviews", "host": ["{{baseUrl}}"], "path": ["api", "v1", "recipes", "{{recipe_id}}", "reviews"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 201', function () { pm.response.to.have.status(201); });",
+              "const json = pm.response.json();",
+              "if (json.data && json.data.id) { pm.collectionVariables.set('review_id', json.data.id); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16. Submit moderation report",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"target_id\": \"{{recipe_id}}\",\n  \"target_type\": \"recipe\",\n  \"reason\": \"Takaran bahan perlu diperjelas.\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/reports", "host": ["{{baseUrl}}"], "path": ["api", "v1", "reports"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 201', function () { pm.response.to.have.status(201); });",
+              "const json = pm.response.json();",
+              "if (json.data && json.data.id) { pm.collectionVariables.set('report_id', json.data.id); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17. Delete own review",
+      "request": {
+        "method": "DELETE",
+        "url": { "raw": "{{baseUrl}}/api/v1/reviews/{{review_id}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "reviews", "{{review_id}}"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18. Delete own recipe",
+      "request": {
+        "method": "DELETE",
+        "url": { "raw": "{{baseUrl}}/api/v1/recipes/{{my_recipe_id}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "recipes", "{{my_recipe_id}}"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19. Logout member",
+      "request": {
+        "method": "POST",
+        "url": { "raw": "{{baseUrl}}/api/v1/auth/logout", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "logout"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20. Login as admin",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@resepku.id\",\n  \"password\": \"Password123!\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "login"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "21. List all users (Admin)",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/v1/admin/users", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "users"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+              "const json = pm.response.json();",
+              "if (json.data && json.data.length > 0) {",
+              "  const sari = json.data.find(u => u.email === 'sari@resepku.id') || json.data[0];",
+              "  pm.collectionVariables.set('target_user_id', sari.id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "22. Update user role (Admin)",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"role\": \"member\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/admin/users/{{target_user_id}}/role", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "users", "{{target_user_id}}", "role"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "23. Create category (Admin)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"{{cat_name}}\",\n  \"description\": \"Camilan cepat saat begadang.\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/categories", "host": ["{{baseUrl}}"], "path": ["api", "v1", "categories"] }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('cat_name', 'Camilan Malam ' + Date.now());"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 201', function () { pm.response.to.have.status(201); });",
+              "const json = pm.response.json();",
+              "if (json.data && json.data.id) { pm.collectionVariables.set('new_cat_id', json.data.id); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "24. Update category (Admin)",
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"{{cat_name}} Edited\",\n  \"description\": \"Deskripsi kategori diperbarui.\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/categories/{{new_cat_id}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "categories", "{{new_cat_id}}"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "25. Delete category (Admin)",
+      "request": {
+        "method": "DELETE",
+        "url": { "raw": "{{baseUrl}}/api/v1/categories/{{new_cat_id}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "categories", "{{new_cat_id}}"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "26. List all reports (Admin)",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/api/v1/admin/reports", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "reports"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "27. Resolve moderation report (Admin)",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"action\": \"dismiss\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/admin/reports/{{report_id}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "reports", "{{report_id}}"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "28. Set recipe visibility (Admin)",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"visibility_status\": \"published\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/v1/recipes/{{recipe_id}}/visibility", "host": ["{{baseUrl}}"], "path": ["api", "v1", "recipes", "{{recipe_id}}", "visibility"] }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

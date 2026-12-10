@@ -56,7 +56,7 @@ func setupTestServer(t *testing.T) (http.Handler, *syncs.Coordinator, func()) {
 	coord := syncs.NewCoordinator(
 		auth.NewService(q),
 		category.NewService(q),
-		recipe.NewService(q),
+		recipe.NewService(q).WithPool(pool),
 		favorite.NewService(q),
 		review.NewService(q),
 		moderation.NewService(q),

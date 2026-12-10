@@ -23,6 +23,11 @@ WHERE ($1::boolean IS TRUE OR visibility_status = 'published')
     OR $4::text = ''
     OR title ILIKE '%' || $4 || '%'
     OR description ILIKE '%' || $4 || '%'
+    OR EXISTS (
+      SELECT 1 FROM recipe_ingredients ri
+      WHERE ri.recipe_id = recipes.id
+        AND ri.name ILIKE '%' || $4 || '%'
+    )
   )
 `
 
@@ -295,6 +300,11 @@ WHERE ($3::boolean IS TRUE OR visibility_status = 'published')
     OR $6::text = ''
     OR title ILIKE '%' || $6 || '%'
     OR description ILIKE '%' || $6 || '%'
+    OR EXISTS (
+      SELECT 1 FROM recipe_ingredients ri
+      WHERE ri.recipe_id = recipes.id
+        AND ri.name ILIKE '%' || $6 || '%'
+    )
   )
 ORDER BY created_at DESC
 LIMIT $1 OFFSET $2

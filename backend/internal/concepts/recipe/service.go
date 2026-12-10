@@ -5,7 +5,9 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/resepku/backend/internal/db"
 	"github.com/resepku/backend/internal/shared"
@@ -95,10 +97,26 @@ type Store interface {
 
 type Service struct {
 	store Store
+	pool  *pgxpool.Pool
 }
 
 func NewService(store Store) *Service {
 	return &Service{store: store}
+}
+
+// WithPool enables PostgreSQL transaction support for multi-table recipe mutations.
+func (s *Service) WithPool(pool *pgxpool.Pool) *Service {
+	s.pool = pool
+	return s
+}
+
+func (s *Service) withTx(ctx context.Context, fn func(Store) error) error {
+	if s.pool == nil {
+		return fn(s.store)
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		return fn(db.New(tx))
+	})
 }
 
 func validateRecipeInput(in RecipeInput) error {
@@ -270,43 +288,51 @@ func (s *Service) CreateRecipe(ctx context.Context, authorID uuid.UUID, in Recip
 		img = pgtype.Text{String: strings.TrimSpace(*in.ImageURL), Valid: true}
 	}
 
-	rec, err := s.store.CreateRecipe(ctx, db.CreateRecipeParams{
-		ID:               uuid.New(),
-		AuthorID:         authorID,
-		CategoryID:       in.CategoryID,
-		Title:            strings.TrimSpace(in.Title),
-		Description:      strings.TrimSpace(in.Description),
-		Servings:         int32(in.Servings),
-		CookTimeMinutes:  int32(in.CookTimeMinutes),
-		ImageUrl:         img,
-		VisibilityStatus: string(VisibilityPublished),
+	var rec db.Recipe
+	err := s.withTx(ctx, func(st Store) error {
+		var txErr error
+		rec, txErr = st.CreateRecipe(ctx, db.CreateRecipeParams{
+			ID:               uuid.New(),
+			AuthorID:         authorID,
+			CategoryID:       in.CategoryID,
+			Title:            strings.TrimSpace(in.Title),
+			Description:      strings.TrimSpace(in.Description),
+			Servings:         int32(in.Servings),
+			CookTimeMinutes:  int32(in.CookTimeMinutes),
+			ImageUrl:         img,
+			VisibilityStatus: string(VisibilityPublished),
+		})
+		if txErr != nil {
+			return txErr
+		}
+
+		for idx, ing := range in.Ingredients {
+			if _, txErr := st.CreateIngredient(ctx, db.CreateIngredientParams{
+				ID:        uuid.New(),
+				RecipeID:  rec.ID,
+				Qty:       ing.Qty,
+				Unit:      strings.TrimSpace(ing.Unit),
+				Name:      strings.TrimSpace(ing.Name),
+				SortOrder: int32(idx),
+			}); txErr != nil {
+				return txErr
+			}
+		}
+
+		for idx, stp := range in.Steps {
+			if _, txErr := st.CreateStep(ctx, db.CreateStepParams{
+				ID:          uuid.New(),
+				RecipeID:    rec.ID,
+				StepNumber:  int32(idx + 1),
+				Instruction: strings.TrimSpace(stp.Instruction),
+			}); txErr != nil {
+				return txErr
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return Recipe{}, err
-	}
-
-	for idx, ing := range in.Ingredients {
-		if _, err := s.store.CreateIngredient(ctx, db.CreateIngredientParams{
-			ID:        uuid.New(),
-			RecipeID:  rec.ID,
-			Qty:       ing.Qty,
-			Unit:      strings.TrimSpace(ing.Unit),
-			Name:      strings.TrimSpace(ing.Name),
-			SortOrder: int32(idx),
-		}); err != nil {
-			return Recipe{}, err
-		}
-	}
-
-	for idx, st := range in.Steps {
-		if _, err := s.store.CreateStep(ctx, db.CreateStepParams{
-			ID:          uuid.New(),
-			RecipeID:    rec.ID,
-			StepNumber:  int32(idx + 1),
-			Instruction: strings.TrimSpace(st.Instruction),
-		}); err != nil {
-			return Recipe{}, err
-		}
 	}
 
 	return s.hydrate(ctx, rec)
@@ -325,47 +351,55 @@ func (s *Service) UpdateRecipe(ctx context.Context, id uuid.UUID, in RecipeInput
 		img = pgtype.Text{String: strings.TrimSpace(*in.ImageURL), Valid: true}
 	}
 
-	rec, err := s.store.UpdateRecipe(ctx, db.UpdateRecipeParams{
-		ID:              id,
-		CategoryID:      in.CategoryID,
-		Title:           strings.TrimSpace(in.Title),
-		Description:     strings.TrimSpace(in.Description),
-		Servings:        int32(in.Servings),
-		CookTimeMinutes: int32(in.CookTimeMinutes),
-		ImageUrl:        img,
+	var rec db.Recipe
+	err := s.withTx(ctx, func(st Store) error {
+		var txErr error
+		rec, txErr = st.UpdateRecipe(ctx, db.UpdateRecipeParams{
+			ID:              id,
+			CategoryID:      in.CategoryID,
+			Title:           strings.TrimSpace(in.Title),
+			Description:     strings.TrimSpace(in.Description),
+			Servings:        int32(in.Servings),
+			CookTimeMinutes: int32(in.CookTimeMinutes),
+			ImageUrl:        img,
+		})
+		if txErr != nil {
+			return txErr
+		}
+
+		if txErr := st.DeleteIngredientsByRecipe(ctx, id); txErr != nil {
+			return txErr
+		}
+		for idx, ing := range in.Ingredients {
+			if _, txErr := st.CreateIngredient(ctx, db.CreateIngredientParams{
+				ID:        uuid.New(),
+				RecipeID:  id,
+				Qty:       ing.Qty,
+				Unit:      strings.TrimSpace(ing.Unit),
+				Name:      strings.TrimSpace(ing.Name),
+				SortOrder: int32(idx),
+			}); txErr != nil {
+				return txErr
+			}
+		}
+
+		if txErr := st.DeleteStepsByRecipe(ctx, id); txErr != nil {
+			return txErr
+		}
+		for idx, stp := range in.Steps {
+			if _, txErr := st.CreateStep(ctx, db.CreateStepParams{
+				ID:          uuid.New(),
+				RecipeID:    id,
+				StepNumber:  int32(idx + 1),
+				Instruction: strings.TrimSpace(stp.Instruction),
+			}); txErr != nil {
+				return txErr
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return Recipe{}, err
-	}
-
-	if err := s.store.DeleteIngredientsByRecipe(ctx, id); err != nil {
-		return Recipe{}, err
-	}
-	for idx, ing := range in.Ingredients {
-		if _, err := s.store.CreateIngredient(ctx, db.CreateIngredientParams{
-			ID:        uuid.New(),
-			RecipeID:  id,
-			Qty:       ing.Qty,
-			Unit:      strings.TrimSpace(ing.Unit),
-			Name:      strings.TrimSpace(ing.Name),
-			SortOrder: int32(idx),
-		}); err != nil {
-			return Recipe{}, err
-		}
-	}
-
-	if err := s.store.DeleteStepsByRecipe(ctx, id); err != nil {
-		return Recipe{}, err
-	}
-	for idx, st := range in.Steps {
-		if _, err := s.store.CreateStep(ctx, db.CreateStepParams{
-			ID:          uuid.New(),
-			RecipeID:    id,
-			StepNumber:  int32(idx + 1),
-			Instruction: strings.TrimSpace(st.Instruction),
-		}); err != nil {
-			return Recipe{}, err
-		}
 	}
 
 	return s.hydrate(ctx, rec)

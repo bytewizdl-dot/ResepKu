@@ -9,6 +9,11 @@ WHERE (sqlc.narg('include_hidden')::boolean IS TRUE OR visibility_status = 'publ
     OR sqlc.narg('q')::text = ''
     OR title ILIKE '%' || sqlc.narg('q') || '%'
     OR description ILIKE '%' || sqlc.narg('q') || '%'
+    OR EXISTS (
+      SELECT 1 FROM recipe_ingredients ri
+      WHERE ri.recipe_id = recipes.id
+        AND ri.name ILIKE '%' || sqlc.narg('q') || '%'
+    )
   )
 ORDER BY created_at DESC
 LIMIT $1 OFFSET $2;
@@ -24,6 +29,11 @@ WHERE (sqlc.narg('include_hidden')::boolean IS TRUE OR visibility_status = 'publ
     OR sqlc.narg('q')::text = ''
     OR title ILIKE '%' || sqlc.narg('q') || '%'
     OR description ILIKE '%' || sqlc.narg('q') || '%'
+    OR EXISTS (
+      SELECT 1 FROM recipe_ingredients ri
+      WHERE ri.recipe_id = recipes.id
+        AND ri.name ILIKE '%' || sqlc.narg('q') || '%'
+    )
   );
 
 -- name: GetRecipeByID :one

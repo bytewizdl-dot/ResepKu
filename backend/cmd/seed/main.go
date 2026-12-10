@@ -32,6 +32,10 @@ func main() {
 	}
 	defer pool.Close()
 
+	if err := shared.EnsureSchema(ctx, pool, "migrations/001_init.sql"); err != nil {
+		log.Fatalf("gagal migrasi skema database: %v", err)
+	}
+
 	q := db.New(pool)
 
 	hashBytes, err := bcrypt.GenerateFromPassword([]byte("Password123!"), bcrypt.DefaultCost)
