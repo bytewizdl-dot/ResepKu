@@ -15,6 +15,8 @@ import type {
     ChangeEmailPayload,
     ChangePasswordPayload,
     LoginPayload,
+    NotificationItem,
+    NotificationsResponse,
     PaginationMeta,
     Recipe,
     RecipeInput,
@@ -49,6 +51,7 @@ const STORAGE_KEYS = {
     favoriteDates: "resepku_mock_favorite_dates",
     reports: "resepku_mock_reports",
     users: "resepku_mock_users",
+    notifications: "resepku_mock_notifications",
 } as const;
 
 let backendOfflineDetected = false;
@@ -408,7 +411,7 @@ export async function createRecipe(input: RecipeInput): Promise<Recipe> {
                 servings: input.servings,
                 cook_time_minutes: input.cook_time_minutes,
                 image_url: input.image_url?.trim() || undefined,
-                visibility_status: "published",
+                visibility_status: currentUser.role === "admin" ? "published" : "pending",
                 created_at: new Date().toISOString(),
                 avg_rating: 0,
                 review_count: 0,
@@ -416,6 +419,20 @@ export async function createRecipe(input: RecipeInput): Promise<Recipe> {
                 steps: input.steps.map((st, idx) => ({ ...st, step_number: idx + 1, id: `step-${id}-${idx}` })),
             };
             writeStore(STORAGE_KEYS.recipes, [newRecipe, ...recipes]);
+            if (newRecipe.visibility_status === "pending") {
+                const notifs = readStore<NotificationItem[]>(STORAGE_KEYS.notifications, []);
+                const pendingNotif: NotificationItem = {
+                    id: `notif-${Date.now()}`,
+                    user_id: currentUser.id,
+                    recipe_id: newRecipe.id,
+                    type: "recipe_pending",
+                    title: "Resep Menunggu Verifikasi",
+                    message: `Resep "${newRecipe.title}" sedang dalam moderasi oleh admin.`,
+                    is_read: false,
+                    created_at: new Date().toISOString(),
+                };
+                writeStore(STORAGE_KEYS.notifications, [pendingNotif, ...notifs]);
+            }
             return newRecipe;
         }
     );
@@ -917,6 +934,139 @@ export async function getAdminRecipes(query: RecipeQuery = {}): Promise<{ items:
                 items: filtered.slice(start, start + limit),
                 meta: { page, limit, total: filtered.length },
             };
+        }
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Recipe Moderation (Admin) & Notifications (Member/Admin)
+// ---------------------------------------------------------------------------
+
+export async function getPendingRecipes(): Promise<Recipe[]> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Recipe[]>>("/admin/recipes/pending");
+            return res.data ?? [];
+        },
+        () => {
+            const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+            return recipes.filter((r) => r.visibility_status === "pending");
+        }
+    );
+}
+
+export async function moderateRecipe(
+    recipeId: string,
+    decision: "approve" | "reject",
+    note?: string
+): Promise<Recipe> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<Recipe>>(
+                `/admin/recipes/${recipeId}/moderate`,
+                {
+                    method: "PATCH",
+                    body: JSON.stringify({ decision, note: note?.trim() ?? "" }),
+                }
+            );
+            return res.data;
+        },
+        () => {
+            const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+            let updated: Recipe | null = null;
+            const nextStatus = decision === "approve" ? "published" : "rejected";
+            const cleanNote = note?.trim() || (decision === "reject" ? "Resep belum memenuhi pedoman komunitas." : "");
+            const nextRecipes = recipes.map((r) => {
+                if (r.id !== recipeId) return r;
+                updated = { ...r, visibility_status: nextStatus, moderation_note: cleanNote };
+                return updated;
+            });
+            writeStore(STORAGE_KEYS.recipes, nextRecipes);
+            if (!updated) throw new ApiError("Resep tidak ditemukan.", 404);
+            const target = updated as Recipe;
+            const notifs = readStore<NotificationItem[]>(STORAGE_KEYS.notifications, []);
+            const notif: NotificationItem = {
+                id: `notif-${Date.now()}`,
+                user_id: target.author_id,
+                recipe_id: target.id,
+                type: decision === "approve" ? "recipe_approved" : "recipe_rejected",
+                title: decision === "approve" ? "Resep Disetujui" : "Resep Ditolak",
+                message:
+                    decision === "approve"
+                        ? `Selamat! Resep "${target.title}" telah disetujui dan dipublikasikan oleh admin.`
+                        : `Resep "${target.title}" ditolak oleh admin. Alasan: ${cleanNote}`,
+                is_read: false,
+                created_at: new Date().toISOString(),
+            };
+            writeStore(STORAGE_KEYS.notifications, [notif, ...notifs]);
+            return target;
+        }
+    );
+}
+
+export async function getNotifications(): Promise<NotificationsResponse> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<NotificationsResponse>>(
+                "/notifications",
+                undefined,
+                false
+            );
+            return {
+                items: res.data.items ?? [],
+                unread_count: res.data.unread_count ?? 0,
+            };
+        },
+        () => {
+            const current = getCurrentDemoUser();
+            if (!current) return { items: [], unread_count: 0 };
+            const all = readStore<NotificationItem[]>(STORAGE_KEYS.notifications, []);
+            const items = all.filter((n) => n.user_id === current.id);
+            const unread_count = items.filter((n) => !n.is_read).length;
+            return { items, unread_count };
+        }
+    );
+}
+
+export async function markNotificationRead(notifId: string): Promise<NotificationItem> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<NotificationItem>>(
+                `/notifications/${notifId}/read`,
+                { method: "PATCH" }
+            );
+            return res.data;
+        },
+        () => {
+            const all = readStore<NotificationItem[]>(STORAGE_KEYS.notifications, []);
+            let updated: NotificationItem | null = null;
+            const next = all.map((n) => {
+                if (n.id !== notifId) return n;
+                updated = { ...n, is_read: true };
+                return updated;
+            });
+            writeStore(STORAGE_KEYS.notifications, next);
+            if (!updated) throw new ApiError("Notifikasi tidak ditemukan.", 404);
+            return updated;
+        }
+    );
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+    return withFallback(
+        async () => {
+            await requestJson<{ data: { ok: boolean } }>("/notifications/read-all", {
+                method: "PATCH",
+            });
+        },
+        () => {
+            const current = getCurrentDemoUser();
+            if (!current) return;
+            const all = readStore<NotificationItem[]>(STORAGE_KEYS.notifications, []);
+            writeStore(
+                STORAGE_KEYS.notifications,
+                all.map((n) => (n.user_id === current.id ? { ...n, is_read: true } : n))
+            );
         }
     );
 }

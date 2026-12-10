@@ -284,6 +284,31 @@ export default function RecipeDetailPage() {
             </div>
 
             {/* Editorial Header */}
+            {recipe.visibility_status !== "published" && (
+                <div
+                    className={`mb-6 rounded-2xl border p-4 text-sm ${
+                        recipe.visibility_status === "pending"
+                            ? "border-amber-300 bg-amber-50 text-amber-900"
+                            : "border-destructive/40 bg-destructive/10 text-destructive"
+                    }`}
+                >
+                    <p className="font-display text-xs font-black uppercase">
+                        {recipe.visibility_status === "pending"
+                            ? "Menunggu Verifikasi Admin"
+                            : recipe.visibility_status === "rejected"
+                              ? "Resep Ditolak oleh Admin"
+                              : "Resep Disembunyikan"}
+                    </p>
+                    <p className="mt-1 text-xs">
+                        {recipe.visibility_status === "pending"
+                            ? "Resep ini sedang dalam antrean moderasi admin dan belum tampil untuk publik."
+                            : recipe.visibility_status === "rejected"
+                              ? `Alasan penolakan: ${recipe.moderation_note || "Resep belum memenuhi pedoman komunitas."} Kamu dapat mengedit resep ini untuk mengajukan ulang.`
+                              : "Resep ini disembunyikan oleh moderator dan tidak tampil di halaman publik."}
+                    </p>
+                </div>
+            )}
+
             <header>
                 <div className="flex flex-wrap items-center gap-2">
                     <Link

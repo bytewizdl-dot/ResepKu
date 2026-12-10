@@ -143,6 +143,27 @@ func (m *mockRecipeStore) SetRecipeVisibility(_ context.Context, arg db.SetRecip
 	return r, nil
 }
 
+func (m *mockRecipeStore) SetRecipeModeration(_ context.Context, arg db.SetRecipeModerationParams) (db.Recipe, error) {
+	r, ok := m.recipes[arg.ID]
+	if !ok {
+		return db.Recipe{}, pgx.ErrNoRows
+	}
+	r.VisibilityStatus = arg.VisibilityStatus
+	r.ModerationNote = arg.ModerationNote
+	m.recipes[arg.ID] = r
+	return r, nil
+}
+
+func (m *mockRecipeStore) ListPendingRecipes(_ context.Context) ([]db.Recipe, error) {
+	var out []db.Recipe
+	for _, r := range m.recipes {
+		if r.VisibilityStatus == "pending" {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 func (m *mockRecipeStore) DeleteRecipe(_ context.Context, id uuid.UUID) error {
 	delete(m.recipes, id)
 	delete(m.ingredients, id)

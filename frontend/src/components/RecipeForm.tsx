@@ -148,11 +148,19 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
         try {
             if (isEdit && initialRecipe) {
                 const updated = await updateRecipe(initialRecipe.id, payload);
-                toast.success("Resep berhasil diperbarui!");
+                if (updated.visibility_status === "pending" && initialRecipe.visibility_status === "rejected") {
+                    toast.success("Resep diperbarui dan diajukan ulang untuk moderasi admin!");
+                } else {
+                    toast.success("Resep berhasil diperbarui!");
+                }
                 router.push(`/recipes/${updated.id}`);
             } else {
                 const created = await createRecipe(payload);
-                toast.success("Resep baru berhasil dipublikasikan!");
+                if (created.visibility_status === "pending") {
+                    toast.success("Resep dikirim untuk moderasi admin! Cek notifikasi untuk status verifikasi.");
+                } else {
+                    toast.success("Resep baru berhasil dipublikasikan!");
+                }
                 router.push(`/recipes/${created.id}`);
             }
         } catch (err) {

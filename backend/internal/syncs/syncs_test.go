@@ -13,6 +13,7 @@ import (
 	"github.com/resepku/backend/internal/concepts/category"
 	"github.com/resepku/backend/internal/concepts/favorite"
 	"github.com/resepku/backend/internal/concepts/moderation"
+	"github.com/resepku/backend/internal/concepts/notification"
 	"github.com/resepku/backend/internal/concepts/recipe"
 	"github.com/resepku/backend/internal/concepts/review"
 	"github.com/resepku/backend/internal/db"
@@ -28,23 +29,25 @@ type memStore struct {
 	recipes     map[uuid.UUID]db.Recipe
 	ingredients map[uuid.UUID][]db.RecipeIngredient
 	steps       map[uuid.UUID][]db.RecipeStep
-	favorites   map[uuid.UUID]map[uuid.UUID]bool
-	reviews     map[uuid.UUID]db.Review
-	reports     map[uuid.UUID]db.Report
+	favorites     map[uuid.UUID]map[uuid.UUID]bool
+	reviews       map[uuid.UUID]db.Review
+	reports       map[uuid.UUID]db.Report
+	notifications map[uuid.UUID]db.Notification
 }
 
 func newMemStore() *memStore {
 	return &memStore{
-		users:       make(map[uuid.UUID]db.User),
-		byEmail:     make(map[string]uuid.UUID),
-		sessions:    make(map[string]db.Session),
-		categories:  make(map[uuid.UUID]db.Category),
-		recipes:     make(map[uuid.UUID]db.Recipe),
-		ingredients: make(map[uuid.UUID][]db.RecipeIngredient),
-		steps:       make(map[uuid.UUID][]db.RecipeStep),
-		favorites:   make(map[uuid.UUID]map[uuid.UUID]bool),
-		reviews:     make(map[uuid.UUID]db.Review),
-		reports:     make(map[uuid.UUID]db.Report),
+		users:         make(map[uuid.UUID]db.User),
+		byEmail:       make(map[string]uuid.UUID),
+		sessions:      make(map[string]db.Session),
+		categories:    make(map[uuid.UUID]db.Category),
+		recipes:       make(map[uuid.UUID]db.Recipe),
+		ingredients:   make(map[uuid.UUID][]db.RecipeIngredient),
+		steps:         make(map[uuid.UUID][]db.RecipeStep),
+		favorites:     make(map[uuid.UUID]map[uuid.UUID]bool),
+		reviews:       make(map[uuid.UUID]db.Review),
+		reports:       make(map[uuid.UUID]db.Report),
+		notifications: make(map[uuid.UUID]db.Notification),
 	}
 }
 
@@ -247,6 +250,25 @@ func (m *memStore) SetRecipeVisibility(_ context.Context, arg db.SetRecipeVisibi
 	m.recipes[arg.ID] = r
 	return r, nil
 }
+func (m *memStore) SetRecipeModeration(_ context.Context, arg db.SetRecipeModerationParams) (db.Recipe, error) {
+	r, ok := m.recipes[arg.ID]
+	if !ok {
+		return db.Recipe{}, pgx.ErrNoRows
+	}
+	r.VisibilityStatus = arg.VisibilityStatus
+	r.ModerationNote = arg.ModerationNote
+	m.recipes[arg.ID] = r
+	return r, nil
+}
+func (m *memStore) ListPendingRecipes(_ context.Context) ([]db.Recipe, error) {
+	var out []db.Recipe
+	for _, r := range m.recipes {
+		if r.VisibilityStatus == "pending" {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
 func (m *memStore) DeleteRecipe(_ context.Context, id uuid.UUID) error {
 	delete(m.recipes, id)
 	return nil
@@ -398,12 +420,57 @@ func (m *memStore) UpdateReportStatus(_ context.Context, arg db.UpdateReportStat
 	m.reports[arg.ID] = r
 	return r, nil
 }
+func (m *memStore) CreateNotification(_ context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
+	n := db.Notification{
+		ID: arg.ID, UserID: arg.UserID, RecipeID: arg.RecipeID,
+		Type: arg.Type, Title: arg.Title, Message: arg.Message, IsRead: false, CreatedAt: time.Now(),
+	}
+	m.notifications[n.ID] = n
+	return n, nil
+}
+func (m *memStore) ListNotificationsByUser(_ context.Context, userID uuid.UUID) ([]db.Notification, error) {
+	var out []db.Notification
+	for _, n := range m.notifications {
+		if n.UserID == userID {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+func (m *memStore) CountUnreadNotificationsByUser(_ context.Context, userID uuid.UUID) (int64, error) {
+	var c int64
+	for _, n := range m.notifications {
+		if n.UserID == userID && !n.IsRead {
+			c++
+		}
+	}
+	return c, nil
+}
+func (m *memStore) MarkNotificationRead(_ context.Context, arg db.MarkNotificationReadParams) (db.Notification, error) {
+	n, ok := m.notifications[arg.ID]
+	if !ok || n.UserID != arg.UserID {
+		return db.Notification{}, pgx.ErrNoRows
+	}
+	n.IsRead = true
+	m.notifications[arg.ID] = n
+	return n, nil
+}
+func (m *memStore) MarkAllNotificationsRead(_ context.Context, userID uuid.UUID) error {
+	for id, n := range m.notifications {
+		if n.UserID == userID {
+			n.IsRead = true
+			m.notifications[id] = n
+		}
+	}
+	return nil
+}
 
 func newTestCoord() (*syncs.Coordinator, *auth.User, *auth.User, *auth.User) {
 	ms := newMemStore()
 	coord := syncs.NewCoordinator(
 		auth.NewService(ms), category.NewService(ms), recipe.NewService(ms),
 		favorite.NewService(ms), review.NewService(ms), moderation.NewService(ms),
+		notification.NewService(ms),
 	)
 	ctx := context.Background()
 	adminRes, _ := coord.Auth.Register(ctx, "Admin", "admin@syncs.id", "Password123!")
@@ -477,6 +544,20 @@ func TestSyncsCoordinator(t *testing.T) {
 		rec, err := coord.CreateRecipe(ctx, sari, in)
 		if err != nil || rec.AuthorName != "Sari" || rec.CategoryName != "Sayuran" {
 			t.Fatalf("create enriched recipe failed: %+v (%v)", rec, err)
+		}
+		if rec.VisibilityStatus != recipe.VisibilityPending {
+			t.Fatalf("expected member recipe to start as pending, got %s", rec.VisibilityStatus)
+		}
+		if pending, err := coord.ListPendingRecipes(ctx, admin); err != nil || len(pending) != 1 {
+			t.Fatalf("expected 1 pending recipe, got %d (%v)", len(pending), err)
+		}
+		// Admin approves so recipe becomes published and member gets notification
+		approved, err := coord.ModerateRecipe(ctx, admin, rec.ID, "approve", "")
+		if err != nil || approved.VisibilityStatus != recipe.VisibilityPublished {
+			t.Fatalf("moderate approve failed: %+v (%v)", approved, err)
+		}
+		if notifs, unread, err := coord.ListMyNotifications(ctx, sari); err != nil || len(notifs) != 2 || unread != 2 {
+			t.Fatalf("expected 2 unread notifications for Sari, got len=%d unread=%d err=%v", len(notifs), unread, err)
 		}
 
 		// Budi cannot update or delete Sari's recipe

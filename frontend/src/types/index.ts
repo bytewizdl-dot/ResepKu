@@ -59,7 +59,8 @@ export interface Recipe {
     servings: number;
     cook_time_minutes: number;
     image_url?: string;
-    visibility_status: "published" | "hidden";
+    visibility_status: "pending" | "published" | "rejected" | "hidden";
+    moderation_note?: string;
     created_at?: string;
     favorited_at?: string;
     avg_rating: number;
@@ -158,4 +159,25 @@ export interface ChangePasswordPayload {
 export interface AdminUpdateCredentialsPayload {
     email?: string;
     password?: string;
+}
+
+export type NotificationType =
+    | "recipe_pending"
+    | "recipe_approved"
+    | "recipe_rejected";
+
+export interface NotificationItem {
+    id: string;
+    user_id: string;
+    recipe_id?: string;
+    type: NotificationType;
+    title: string;
+    message: string;
+    is_read: boolean;
+    created_at: string;
+}
+
+export interface NotificationsResponse {
+    items: NotificationItem[];
+    unread_count: number;
 }

@@ -2,6 +2,8 @@ package syncs
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -10,6 +12,7 @@ import (
 	"github.com/resepku/backend/internal/concepts/category"
 	"github.com/resepku/backend/internal/concepts/favorite"
 	"github.com/resepku/backend/internal/concepts/moderation"
+	"github.com/resepku/backend/internal/concepts/notification"
 	"github.com/resepku/backend/internal/concepts/recipe"
 	"github.com/resepku/backend/internal/concepts/review"
 	"github.com/resepku/backend/internal/shared"
@@ -27,6 +30,7 @@ type EnrichedRecipe struct {
 	CookTimeMinutes  int                     `json:"cook_time_minutes"`
 	ImageURL         *string                 `json:"image_url,omitempty"`
 	VisibilityStatus recipe.VisibilityStatus `json:"visibility_status"`
+	ModerationNote   string                  `json:"moderation_note,omitempty"`
 	CreatedAt        time.Time               `json:"created_at"`
 	FavoritedAt      *time.Time              `json:"favorited_at,omitempty"`
 	AvgRating        float64                 `json:"avg_rating"`
@@ -59,12 +63,13 @@ type EnrichedReport struct {
 }
 
 type Coordinator struct {
-	Auth       *auth.Service
-	Category   *category.Service
-	Recipe     *recipe.Service
-	Favorite   *favorite.Service
-	Review     *review.Service
-	Moderation *moderation.Service
+	Auth         *auth.Service
+	Category     *category.Service
+	Recipe       *recipe.Service
+	Favorite     *favorite.Service
+	Review       *review.Service
+	Moderation   *moderation.Service
+	Notification *notification.Service
 }
 
 func NewCoordinator(
@@ -74,14 +79,16 @@ func NewCoordinator(
 	f *favorite.Service,
 	rv *review.Service,
 	m *moderation.Service,
+	n *notification.Service,
 ) *Coordinator {
 	return &Coordinator{
-		Auth:       a,
-		Category:   c,
-		Recipe:     r,
-		Favorite:   f,
-		Review:     rv,
-		Moderation: m,
+		Auth:         a,
+		Category:     c,
+		Recipe:       r,
+		Favorite:     f,
+		Review:       rv,
+		Moderation:   m,
+		Notification: n,
 	}
 }
 
@@ -125,6 +132,7 @@ func (c *Coordinator) enrichRecipe(ctx context.Context, r recipe.Recipe) Enriche
 		CookTimeMinutes:  r.CookTimeMinutes,
 		ImageURL:         r.ImageURL,
 		VisibilityStatus: r.VisibilityStatus,
+		ModerationNote:   r.ModerationNote,
 		CreatedAt:        r.CreatedAt,
 		AvgRating:        stats.AvgRating,
 		ReviewCount:      stats.ReviewCount,
@@ -171,7 +179,7 @@ func (c *Coordinator) GetRecipeDetail(ctx context.Context, viewer *auth.User, id
 	if err != nil {
 		return EnrichedRecipe{}, err
 	}
-	if rec.VisibilityStatus == recipe.VisibilityHidden {
+	if rec.VisibilityStatus != recipe.VisibilityPublished {
 		if viewer == nil || (viewer.Role != auth.RoleAdmin && viewer.ID != rec.AuthorID) {
 			return EnrichedRecipe{}, shared.ErrNotFound
 		}
@@ -201,9 +209,25 @@ func (c *Coordinator) CreateRecipe(ctx context.Context, user *auth.User, in reci
 	if _, err := c.Category.GetCategory(ctx, in.CategoryID); err != nil {
 		return EnrichedRecipe{}, shared.ErrValidation
 	}
+	if user.Role == auth.RoleAdmin {
+		in.InitialStatus = recipe.VisibilityPublished
+	} else {
+		in.InitialStatus = recipe.VisibilityPending
+	}
 	rec, err := c.Recipe.CreateRecipe(ctx, user.ID, in)
 	if err != nil {
 		return EnrichedRecipe{}, err
+	}
+	if rec.VisibilityStatus == recipe.VisibilityPending && c.Notification != nil {
+		rid := rec.ID
+		_, _ = c.Notification.Notify(
+			ctx,
+			user.ID,
+			&rid,
+			notification.TypeRecipePending,
+			"Resep Menunggu Verifikasi",
+			fmt.Sprintf("Resep \"%s\" sedang dalam moderasi oleh admin.", rec.Title),
+		)
 	}
 	return c.enrichRecipe(ctx, rec), nil
 }
@@ -225,6 +249,22 @@ func (c *Coordinator) UpdateRecipe(ctx context.Context, user *auth.User, id uuid
 	updated, err := c.Recipe.UpdateRecipe(ctx, id, in)
 	if err != nil {
 		return EnrichedRecipe{}, err
+	}
+	if user.Role == auth.RoleMember && existing.VisibilityStatus == recipe.VisibilityRejected {
+		if moderated, err := c.Recipe.SetModerationStatus(ctx, id, recipe.VisibilityPending, ""); err == nil {
+			updated = moderated
+			if c.Notification != nil {
+				rid := updated.ID
+				_, _ = c.Notification.Notify(
+					ctx,
+					updated.AuthorID,
+					&rid,
+					notification.TypeRecipePending,
+					"Resep Diajukan Ulang",
+					fmt.Sprintf("Resep \"%s\" sedang dalam moderasi ulang oleh admin.", updated.Title),
+				)
+			}
+		}
 	}
 	return c.enrichRecipe(ctx, updated), nil
 }
@@ -516,4 +556,95 @@ func (c *Coordinator) AdminUpdateUserCredentials(ctx context.Context, admin *aut
 		return auth.User{}, err
 	}
 	return c.Auth.AdminUpdateCredentials(ctx, targetUserID, newEmail, newPassword)
+}
+
+func (c *Coordinator) ListPendingRecipes(ctx context.Context, admin *auth.User) ([]EnrichedRecipe, error) {
+	if err := requireAdmin(admin); err != nil {
+		return nil, err
+	}
+	recs, err := c.Recipe.ListPendingRecipes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]EnrichedRecipe, 0, len(recs))
+	for _, r := range recs {
+		out = append(out, c.enrichRecipe(ctx, r))
+	}
+	return out, nil
+}
+
+func (c *Coordinator) ModerateRecipe(ctx context.Context, admin *auth.User, recipeID uuid.UUID, decision, note string) (EnrichedRecipe, error) {
+	if err := requireAdmin(admin); err != nil {
+		return EnrichedRecipe{}, err
+	}
+	var nextStatus recipe.VisibilityStatus
+	cleanNote := strings.TrimSpace(note)
+	switch decision {
+	case "approve":
+		nextStatus = recipe.VisibilityPublished
+	case "reject":
+		nextStatus = recipe.VisibilityRejected
+		if cleanNote == "" {
+			cleanNote = "Resep belum memenuhi pedoman komunitas."
+		}
+	default:
+		return EnrichedRecipe{}, shared.ErrValidation
+	}
+
+	rec, err := c.Recipe.SetModerationStatus(ctx, recipeID, nextStatus, cleanNote)
+	if err != nil {
+		return EnrichedRecipe{}, err
+	}
+	if c.Notification != nil {
+		rid := rec.ID
+		if nextStatus == recipe.VisibilityPublished {
+			_, _ = c.Notification.Notify(
+				ctx,
+				rec.AuthorID,
+				&rid,
+				notification.TypeRecipeApproved,
+				"Resep Disetujui",
+				fmt.Sprintf("Selamat! Resep \"%s\" telah disetujui dan dipublikasikan oleh admin.", rec.Title),
+			)
+		} else {
+			_, _ = c.Notification.Notify(
+				ctx,
+				rec.AuthorID,
+				&rid,
+				notification.TypeRecipeRejected,
+				"Resep Ditolak",
+				fmt.Sprintf("Resep \"%s\" ditolak oleh admin. Alasan: %s", rec.Title, cleanNote),
+			)
+		}
+	}
+	return c.enrichRecipe(ctx, rec), nil
+}
+
+func (c *Coordinator) ListMyNotifications(ctx context.Context, user *auth.User) ([]notification.Notification, int64, error) {
+	if err := requireMemberOrAdmin(user); err != nil {
+		return nil, 0, err
+	}
+	items, err := c.Notification.ListForUser(ctx, user.ID)
+	if err != nil {
+		return nil, 0, err
+	}
+	unread, err := c.Notification.CountUnread(ctx, user.ID)
+	if err != nil {
+		return nil, 0, err
+	}
+	return items, unread, nil
+}
+
+func (c *Coordinator) MarkNotificationRead(ctx context.Context, user *auth.User, notifID uuid.UUID) (notification.Notification, error) {
+	if err := requireMemberOrAdmin(user); err != nil {
+		return notification.Notification{}, err
+	}
+	return c.Notification.MarkRead(ctx, user.ID, notifID)
+}
+
+func (c *Coordinator) MarkAllNotificationsRead(ctx context.Context, user *auth.User) error {
+	if err := requireMemberOrAdmin(user); err != nil {
+		return err
+	}
+	return c.Notification.MarkAllRead(ctx, user.ID)
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/resepku/backend/internal/concepts/category"
 	"github.com/resepku/backend/internal/concepts/favorite"
 	"github.com/resepku/backend/internal/concepts/moderation"
+	"github.com/resepku/backend/internal/concepts/notification"
 	"github.com/resepku/backend/internal/concepts/recipe"
 	"github.com/resepku/backend/internal/concepts/review"
 	"github.com/resepku/backend/internal/db"
@@ -74,6 +75,7 @@ func main() {
 		favorite.NewService(queries),
 		review.NewService(queries),
 		moderation.NewService(queries),
+		notification.NewService(queries),
 	)
 
 	srv := &http.Server{

@@ -17,7 +17,9 @@ import (
 type VisibilityStatus string
 
 const (
+	VisibilityPending   VisibilityStatus = "pending"
 	VisibilityPublished VisibilityStatus = "published"
+	VisibilityRejected  VisibilityStatus = "rejected"
 	VisibilityHidden    VisibilityStatus = "hidden"
 )
 
@@ -44,6 +46,7 @@ type Recipe struct {
 	CookTimeMinutes  int              `json:"cook_time_minutes"`
 	ImageURL         *string          `json:"image_url,omitempty"`
 	VisibilityStatus VisibilityStatus `json:"visibility_status"`
+	ModerationNote   string           `json:"moderation_note"`
 	CreatedAt        time.Time        `json:"created_at"`
 	Ingredients      []Ingredient     `json:"ingredients"`
 	Steps            []Step           `json:"steps"`
@@ -67,6 +70,7 @@ type RecipeInput struct {
 	Servings        int
 	CookTimeMinutes int
 	ImageURL        *string
+	InitialStatus   VisibilityStatus
 	Ingredients     []IngredientInput
 	Steps           []StepInput
 }
@@ -88,6 +92,8 @@ type Store interface {
 	CreateRecipe(ctx context.Context, arg db.CreateRecipeParams) (db.Recipe, error)
 	UpdateRecipe(ctx context.Context, arg db.UpdateRecipeParams) (db.Recipe, error)
 	SetRecipeVisibility(ctx context.Context, arg db.SetRecipeVisibilityParams) (db.Recipe, error)
+	SetRecipeModeration(ctx context.Context, arg db.SetRecipeModerationParams) (db.Recipe, error)
+	ListPendingRecipes(ctx context.Context) ([]db.Recipe, error)
 	DeleteRecipe(ctx context.Context, id uuid.UUID) error
 	ListIngredientsByRecipe(ctx context.Context, recipeID uuid.UUID) ([]db.RecipeIngredient, error)
 	CreateIngredient(ctx context.Context, arg db.CreateIngredientParams) (db.RecipeIngredient, error)
@@ -188,6 +194,7 @@ func (s *Service) hydrate(ctx context.Context, r db.Recipe) (Recipe, error) {
 		CookTimeMinutes:  int(r.CookTimeMinutes),
 		ImageURL:         img,
 		VisibilityStatus: VisibilityStatus(r.VisibilityStatus),
+		ModerationNote:   r.ModerationNote,
 		CreatedAt:        r.CreatedAt,
 		Ingredients:      outIngs,
 		Steps:            outSteps,
@@ -291,6 +298,11 @@ func (s *Service) CreateRecipe(ctx context.Context, authorID uuid.UUID, in Recip
 		img = pgtype.Text{String: strings.TrimSpace(*in.ImageURL), Valid: true}
 	}
 
+	status := in.InitialStatus
+	if status == "" {
+		status = VisibilityPublished
+	}
+
 	var rec db.Recipe
 	err := s.withTx(ctx, func(st Store) error {
 		var txErr error
@@ -303,7 +315,7 @@ func (s *Service) CreateRecipe(ctx context.Context, authorID uuid.UUID, in Recip
 			Servings:         int32(in.Servings),
 			CookTimeMinutes:  int32(in.CookTimeMinutes),
 			ImageUrl:         img,
-			VisibilityStatus: string(VisibilityPublished),
+			VisibilityStatus: string(status),
 		})
 		if txErr != nil {
 			return txErr
@@ -416,7 +428,7 @@ func (s *Service) DeleteRecipe(ctx context.Context, id uuid.UUID) error {
 }
 
 func (s *Service) SetVisibility(ctx context.Context, id uuid.UUID, status VisibilityStatus) (Recipe, error) {
-	if status != VisibilityPublished && status != VisibilityHidden {
+	if status != VisibilityPending && status != VisibilityPublished && status != VisibilityRejected && status != VisibilityHidden {
 		return Recipe{}, shared.ErrValidation
 	}
 	rec, err := s.store.SetRecipeVisibility(ctx, db.SetRecipeVisibilityParams{
@@ -427,4 +439,35 @@ func (s *Service) SetVisibility(ctx context.Context, id uuid.UUID, status Visibi
 		return Recipe{}, shared.ErrNotFound
 	}
 	return s.hydrate(ctx, rec)
+}
+
+func (s *Service) SetModerationStatus(ctx context.Context, id uuid.UUID, status VisibilityStatus, note string) (Recipe, error) {
+	if status != VisibilityPending && status != VisibilityPublished && status != VisibilityRejected && status != VisibilityHidden {
+		return Recipe{}, shared.ErrValidation
+	}
+	rec, err := s.store.SetRecipeModeration(ctx, db.SetRecipeModerationParams{
+		ID:               id,
+		VisibilityStatus: string(status),
+		ModerationNote:   strings.TrimSpace(note),
+	})
+	if err != nil {
+		return Recipe{}, shared.ErrNotFound
+	}
+	return s.hydrate(ctx, rec)
+}
+
+func (s *Service) ListPendingRecipes(ctx context.Context) ([]Recipe, error) {
+	rows, err := s.store.ListPendingRecipes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Recipe, 0, len(rows))
+	for _, r := range rows {
+		hr, err := s.hydrate(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, hr)
+	}
+	return out, nil
 }

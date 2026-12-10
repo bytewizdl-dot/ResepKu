@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
     Ban,
+    Check,
     CheckCircle2,
     Edit,
     ExternalLink,
@@ -15,10 +16,19 @@ import {
     ShieldCheck,
     Trash2,
     Users,
+    X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AdminEditCredentialsDialog } from "@/components/AdminEditCredentialsDialog";
 import { Button } from "@/components/ui/button";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -32,8 +42,10 @@ import {
     deleteRecipe,
     getAdminRecipes,
     getCategories,
+    getPendingRecipes,
     getReports,
     getUsers,
+    moderateRecipe,
     resolveReport,
     setUserBlocked,
     updateCategory,
@@ -46,6 +58,7 @@ export default function AdminPage() {
     const { user: currentUser, role, loading: authLoading, isOfflineDemo, switchDemoRole } = useAuth();
 
     const [reports, setReports] = useState<Report[]>([]);
+    const [pendingRecipes, setPendingRecipes] = useState<Recipe[]>([]);
     const [recipes, setRecipes] = useState<Recipe[]>([]);
     const [recipeQuery, setRecipeQuery] = useState("");
     const [categories, setCategories] = useState<Category[]>([]);
@@ -62,6 +75,11 @@ export default function AdminPage() {
     // User credentials dialog state
     const [editingCredsUser, setEditingCredsUser] = useState<User | null>(null);
 
+    // Recipe moderation reject dialog state
+    const [rejectTarget, setRejectTarget] = useState<Recipe | null>(null);
+    const [rejectNote, setRejectNote] = useState("");
+    const [moderatingId, setModeratingId] = useState<string | null>(null);
+
     const loadAdminData = useCallback(async () => {
         if (role !== "admin") {
             setLoading(false);
@@ -69,13 +87,15 @@ export default function AdminPage() {
         }
         setLoading(true);
         try {
-            const [reps, recs, cats, usrs] = await Promise.all([
+            const [reps, pending, recs, cats, usrs] = await Promise.all([
                 getReports(),
+                getPendingRecipes(),
                 getAdminRecipes({ limit: 50 }),
                 getCategories(),
                 getUsers(),
             ]);
             setReports(reps);
+            setPendingRecipes(pending);
             setRecipes(recs.items);
             setCategories(cats);
             setUsers(usrs);
@@ -173,9 +193,42 @@ export default function AdminPage() {
         try {
             await deleteRecipe(rec.id);
             setRecipes((prev) => prev.filter((r) => r.id !== rec.id));
+            setPendingRecipes((prev) => prev.filter((r) => r.id !== rec.id));
             toast.success(`Resep "${rec.title}" dihapus.`);
         } catch (err) {
             toast.error(err instanceof ApiError ? err.message : "Gagal menghapus resep.");
+        }
+    };
+
+    const handleApproveRecipe = async (rec: Recipe) => {
+        setModeratingId(rec.id);
+        try {
+            const updated = await moderateRecipe(rec.id, "approve");
+            setPendingRecipes((prev) => prev.filter((r) => r.id !== rec.id));
+            setRecipes((prev) => prev.map((r) => (r.id === rec.id ? updated : r)));
+            toast.success(`Resep "${rec.title}" disetujui dan dipublikasikan.`);
+        } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : "Gagal menyetujui resep.");
+        } finally {
+            setModeratingId(null);
+        }
+    };
+
+    const handleRejectRecipe = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!rejectTarget) return;
+        setModeratingId(rejectTarget.id);
+        try {
+            const updated = await moderateRecipe(rejectTarget.id, "reject", rejectNote);
+            setPendingRecipes((prev) => prev.filter((r) => r.id !== rejectTarget.id));
+            setRecipes((prev) => prev.map((r) => (r.id === rejectTarget.id ? updated : r)));
+            toast.success(`Resep "${rejectTarget.title}" ditolak dan notifikasi dikirim ke penulis.`);
+            setRejectTarget(null);
+            setRejectNote("");
+        } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : "Gagal menolak resep.");
+        } finally {
+            setModeratingId(null);
         }
     };
 
@@ -230,8 +283,14 @@ export default function AdminPage() {
                 </h1>
             </div>
 
-            <Tabs defaultValue="laporan" className="mt-8">
+            <Tabs defaultValue="moderasi-resep" className="mt-8">
                 <TabsList className="h-auto flex-wrap rounded-xl border border-[#E7E2D8] bg-[#F7F5F0] p-1">
+                    <TabsTrigger
+                        value="moderasi-resep"
+                        className="rounded-xl font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
+                    >
+                        Moderasi Resep ({pendingRecipes.length})
+                    </TabsTrigger>
                     <TabsTrigger
                         value="laporan"
                         className="rounded-xl font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
@@ -257,6 +316,87 @@ export default function AdminPage() {
                         Kelola Pengguna ({users.length})
                     </TabsTrigger>
                 </TabsList>
+
+                {/* Tab 0: Moderasi Resep */}
+                <TabsContent value="moderasi-resep" className="mt-6 space-y-4">
+                    {loading ? (
+                        <Skeleton className="h-48 w-full" />
+                    ) : pendingRecipes.length === 0 ? (
+                        <div className="rounded-xl border border-[#DCD6CA] bg-muted/30 p-8 text-center">
+                            <p className="font-display text-lg font-black uppercase">
+                                Tidak Ada Resep Menunggu Verifikasi
+                            </p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Semua resep yang diajukan member sudah diverifikasi.
+                            </p>
+                        </div>
+                    ) : (
+                        pendingRecipes.map((rec) => (
+                            <div
+                                key={rec.id}
+                                className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-sm sm:flex-row sm:items-center"
+                            >
+                                <div className="space-y-1.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="bg-amber-100 px-2 py-0.5 font-display text-[11px] font-extrabold uppercase text-amber-900">
+                                            Menunggu Verifikasi
+                                        </span>
+                                        <span className="border border-foreground bg-muted px-2 py-0.5 font-display text-[11px] font-extrabold uppercase">
+                                            {rec.category_name}
+                                        </span>
+                                    </div>
+                                    <h3 className="font-display text-lg font-black uppercase">
+                                        {rec.title}
+                                    </h3>
+                                    <p className="text-xs text-muted-foreground">
+                                        Oleh {rec.author_name} · {rec.cook_time_minutes} menit · {rec.servings} porsi · {rec.ingredients.length} bahan · {rec.steps.length} langkah
+                                    </p>
+                                    <p className="line-clamp-2 text-sm text-foreground/80">
+                                        {rec.description}
+                                    </p>
+                                </div>
+
+                                <div className="flex shrink-0 flex-wrap gap-2">
+                                    <Button
+                                        asChild
+                                        variant="outline"
+                                        size="sm"
+                                        className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
+                                    >
+                                        <Link href={`/recipes/${rec.id}`}>
+                                            <ExternalLink className="h-4 w-4" />
+                                            Lihat Detail
+                                        </Link>
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        disabled={moderatingId === rec.id}
+                                        onClick={() => void handleApproveRecipe(rec)}
+                                        className="rounded-xl border border-[#DCD6CA] bg-emerald-600 font-display text-xs font-extrabold uppercase text-white hover:bg-emerald-700"
+                                    >
+                                        <Check className="h-4 w-4" />
+                                        Setujui
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="destructive"
+                                        size="sm"
+                                        disabled={moderatingId === rec.id}
+                                        onClick={() => {
+                                            setRejectTarget(rec);
+                                            setRejectNote("");
+                                        }}
+                                        className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
+                                    >
+                                        <X className="h-4 w-4" />
+                                        Tolak
+                                    </Button>
+                                </div>
+                            </div>
+                        ))
+                    )}
+                </TabsContent>
 
                 {/* Tab 1: Laporan Masuk */}
                 <TabsContent value="laporan" className="mt-6 space-y-4">
@@ -645,6 +785,55 @@ export default function AdminPage() {
                     );
                 }}
             />
+
+            <Dialog
+                open={Boolean(rejectTarget)}
+                onOpenChange={(open) => {
+                    if (!open) setRejectTarget(null);
+                }}
+            >
+                <DialogContent className="rounded-xl border border-[#DCD6CA] bg-white sm:rounded-xl">
+                    <DialogHeader>
+                        <DialogTitle className="font-display text-xl font-black uppercase">
+                            Tolak Resep
+                        </DialogTitle>
+                        <DialogDescription>
+                            Berikan alasan penolakan untuk resep{" "}
+                            <span className="font-semibold text-foreground">
+                                {rejectTarget?.title}
+                            </span>
+                            . Alasan ini akan dikirim sebagai notifikasi ke penulis.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={(e) => void handleRejectRecipe(e)} className="space-y-4">
+                        <Textarea
+                            value={rejectNote}
+                            onChange={(e) => setRejectNote(e.target.value)}
+                            placeholder="Contoh: Bahan dan langkah memasak belum lengkap..."
+                            rows={3}
+                            className="rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                        />
+                        <DialogFooter className="gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setRejectTarget(null)}
+                                className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
+                            >
+                                Batal
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="destructive"
+                                disabled={Boolean(moderatingId)}
+                                className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
+                            >
+                                {moderatingId ? "Memproses..." : "Tolak Resep"}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

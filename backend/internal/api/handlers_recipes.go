@@ -39,7 +39,12 @@ type recipeRequest struct {
 }
 
 type visibilityRequest struct {
-	VisibilityStatus string `json:"visibility_status" validate:"required,oneof=published hidden"`
+	VisibilityStatus string `json:"visibility_status" validate:"required,oneof=pending published rejected hidden"`
+}
+
+type moderateRecipeRequest struct {
+	Decision string `json:"decision" validate:"required,oneof=approve reject"`
+	Note     string `json:"note" validate:"max=500"`
 }
 
 func (s *Server) handleListCategories(w http.ResponseWriter, r *http.Request) {
@@ -320,4 +325,38 @@ func (s *Server) handleSetRecipeVisibility(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+func (s *Server) handleListPendingRecipes(w http.ResponseWriter, r *http.Request) {
+	u := userFromContext(r.Context())
+	items, err := s.coord.ListPendingRecipes(r.Context(), u)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (s *Server) handleModerateRecipe(w http.ResponseWriter, r *http.Request) {
+	u := userFromContext(r.Context())
+	if u == nil {
+		writeError(w, shared.ErrUnauthorized)
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, shared.ErrValidation)
+		return
+	}
+	var req moderateRecipeRequest
+	if err := decodeAndValidate(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	rec, err := s.coord.ModerateRecipe(r.Context(), u, id, req.Decision, req.Note)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, rec)
 }

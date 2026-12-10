@@ -262,7 +262,31 @@ export default function ProfilePage() {
                         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                             {myRecipes.map((recipe) => (
                                 <div key={recipe.id} className="flex flex-col">
+                                    <div className="mb-2 flex items-center justify-between gap-2">
+                                        <span
+                                            className={`rounded-md px-2 py-0.5 font-display text-[10px] font-extrabold uppercase ${
+                                                recipe.visibility_status === "published"
+                                                    ? "bg-emerald-100 text-emerald-800"
+                                                    : recipe.visibility_status === "pending"
+                                                      ? "bg-amber-100 text-amber-900"
+                                                      : "bg-destructive/15 text-destructive"
+                                            }`}
+                                        >
+                                            {recipe.visibility_status === "published"
+                                                ? "Dipublikasikan"
+                                                : recipe.visibility_status === "pending"
+                                                  ? "Menunggu Verifikasi"
+                                                  : recipe.visibility_status === "rejected"
+                                                    ? "Ditolak"
+                                                    : "Disembunyikan"}
+                                        </span>
+                                    </div>
                                     <RecipeCard recipe={recipe} />
+                                    {recipe.visibility_status === "rejected" && recipe.moderation_note && (
+                                        <p className="mt-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                                            Alasan ditolak: {recipe.moderation_note}
+                                        </p>
+                                    )}
                                     <div className="mt-2 flex gap-2">
                                         <Button
                                             asChild

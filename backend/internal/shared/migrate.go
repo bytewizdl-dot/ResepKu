@@ -4,22 +4,13 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// EnsureSchema checks whether the core schema is initialized and applies the
-// goose Up SQL from migrationPath if the users table does not yet exist.
-func EnsureSchema(ctx context.Context, pool *pgxpool.Pool, migrationPath string) error {
-	var exists bool
-	if err := pool.QueryRow(ctx, `SELECT to_regclass('public.users') IS NOT NULL`).Scan(&exists); err != nil {
-		return fmt.Errorf("cek skema database: %w", err)
-	}
-	if exists {
-		return nil
-	}
-
+func execGooseUp(ctx context.Context, pool *pgxpool.Pool, migrationPath string) error {
 	raw, err := os.ReadFile(migrationPath)
 	if err != nil {
 		return fmt.Errorf("baca file migrasi %s: %w", migrationPath, err)
@@ -42,5 +33,46 @@ func EnsureSchema(ctx context.Context, pool *pgxpool.Pool, migrationPath string)
 	if _, err := pool.Exec(ctx, sqlText); err != nil {
 		return fmt.Errorf("eksekusi migrasi %s: %w", migrationPath, err)
 	}
+	return nil
+}
+
+// EnsureSchema checks whether the core schema and incremental migrations are initialized
+// and applies any missing migrations idempotently.
+func EnsureSchema(ctx context.Context, pool *pgxpool.Pool, migrationPath string) error {
+	var usersExists bool
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('public.users') IS NOT NULL`).Scan(&usersExists); err != nil {
+		return fmt.Errorf("cek skema database: %w", err)
+	}
+	if !usersExists {
+		if err := execGooseUp(ctx, pool, migrationPath); err != nil {
+			return err
+		}
+	}
+
+	var isBlockedExists bool
+	if err := pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM information_schema.columns
+			WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'is_blocked'
+		)
+	`).Scan(&isBlockedExists); err != nil {
+		return fmt.Errorf("cek kolom is_blocked: %w", err)
+	}
+	if !isBlockedExists {
+		if err := execGooseUp(ctx, pool, filepath.Join(filepath.Dir(migrationPath), "002_moderation_and_review_upsert.sql")); err != nil {
+			return err
+		}
+	}
+
+	var notificationsExists bool
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('public.notifications') IS NOT NULL`).Scan(&notificationsExists); err != nil {
+		return fmt.Errorf("cek tabel notifications: %w", err)
+	}
+	if !notificationsExists {
+		if err := execGooseUp(ctx, pool, filepath.Join(filepath.Dir(migrationPath), "003_recipe_moderation_and_notifications.sql")); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }

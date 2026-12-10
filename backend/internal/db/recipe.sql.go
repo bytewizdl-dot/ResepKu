@@ -89,7 +89,7 @@ func (q *Queries) CreateIngredient(ctx context.Context, arg CreateIngredientPara
 const createRecipe = `-- name: CreateRecipe :one
 INSERT INTO recipes (id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, created_at
+RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at
 `
 
 type CreateRecipeParams struct {
@@ -127,6 +127,7 @@ func (q *Queries) CreateRecipe(ctx context.Context, arg CreateRecipeParams) (Rec
 		&i.CookTimeMinutes,
 		&i.ImageUrl,
 		&i.VisibilityStatus,
+		&i.ModerationNote,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -193,7 +194,7 @@ func (q *Queries) DeleteStepsByRecipe(ctx context.Context, recipeID uuid.UUID) e
 }
 
 const getRecipeByID = `-- name: GetRecipeByID :one
-SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, created_at
+SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at
 FROM recipes
 WHERE id = $1
 LIMIT 1
@@ -212,6 +213,7 @@ func (q *Queries) GetRecipeByID(ctx context.Context, id uuid.UUID) (Recipe, erro
 		&i.CookTimeMinutes,
 		&i.ImageUrl,
 		&i.VisibilityStatus,
+		&i.ModerationNote,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -252,7 +254,7 @@ func (q *Queries) ListIngredientsByRecipe(ctx context.Context, recipeID uuid.UUI
 }
 
 const listRecipesByAuthor = `-- name: ListRecipesByAuthor :many
-SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, created_at
+SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at
 FROM recipes
 WHERE author_id = $1
 ORDER BY created_at DESC
@@ -277,6 +279,7 @@ func (q *Queries) ListRecipesByAuthor(ctx context.Context, authorID uuid.UUID) (
 			&i.CookTimeMinutes,
 			&i.ImageUrl,
 			&i.VisibilityStatus,
+			&i.ModerationNote,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -290,7 +293,7 @@ func (q *Queries) ListRecipesByAuthor(ctx context.Context, authorID uuid.UUID) (
 }
 
 const listRecipesFiltered = `-- name: ListRecipesFiltered :many
-SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, created_at
+SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at
 FROM recipes
 WHERE ($3::boolean IS TRUE OR visibility_status = 'published')
   AND ($4::uuid IS NULL OR category_id = $4)
@@ -345,6 +348,7 @@ func (q *Queries) ListRecipesFiltered(ctx context.Context, arg ListRecipesFilter
 			&i.CookTimeMinutes,
 			&i.ImageUrl,
 			&i.VisibilityStatus,
+			&i.ModerationNote,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -393,7 +397,7 @@ const setRecipeVisibility = `-- name: SetRecipeVisibility :one
 UPDATE recipes
 SET visibility_status = $2
 WHERE id = $1
-RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, created_at
+RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at
 `
 
 type SetRecipeVisibilityParams struct {
@@ -414,9 +418,82 @@ func (q *Queries) SetRecipeVisibility(ctx context.Context, arg SetRecipeVisibili
 		&i.CookTimeMinutes,
 		&i.ImageUrl,
 		&i.VisibilityStatus,
+		&i.ModerationNote,
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const setRecipeModeration = `-- name: SetRecipeModeration :one
+UPDATE recipes
+SET visibility_status = $2,
+    moderation_note = $3
+WHERE id = $1
+RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at
+`
+
+type SetRecipeModerationParams struct {
+	ID               uuid.UUID `json:"id"`
+	VisibilityStatus string    `json:"visibility_status"`
+	ModerationNote   string    `json:"moderation_note"`
+}
+
+func (q *Queries) SetRecipeModeration(ctx context.Context, arg SetRecipeModerationParams) (Recipe, error) {
+	row := q.db.QueryRow(ctx, setRecipeModeration, arg.ID, arg.VisibilityStatus, arg.ModerationNote)
+	var i Recipe
+	err := row.Scan(
+		&i.ID,
+		&i.AuthorID,
+		&i.CategoryID,
+		&i.Title,
+		&i.Description,
+		&i.Servings,
+		&i.CookTimeMinutes,
+		&i.ImageUrl,
+		&i.VisibilityStatus,
+		&i.ModerationNote,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const listPendingRecipes = `-- name: ListPendingRecipes :many
+SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at
+FROM recipes
+WHERE visibility_status = 'pending'
+ORDER BY created_at ASC
+`
+
+func (q *Queries) ListPendingRecipes(ctx context.Context) ([]Recipe, error) {
+	rows, err := q.db.Query(ctx, listPendingRecipes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Recipe
+	for rows.Next() {
+		var i Recipe
+		if err := rows.Scan(
+			&i.ID,
+			&i.AuthorID,
+			&i.CategoryID,
+			&i.Title,
+			&i.Description,
+			&i.Servings,
+			&i.CookTimeMinutes,
+			&i.ImageUrl,
+			&i.VisibilityStatus,
+			&i.ModerationNote,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateRecipe = `-- name: UpdateRecipe :one
@@ -428,7 +505,7 @@ SET category_id = $2,
     cook_time_minutes = $6,
     image_url = $7
 WHERE id = $1
-RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, created_at
+RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at
 `
 
 type UpdateRecipeParams struct {
@@ -462,6 +539,7 @@ func (q *Queries) UpdateRecipe(ctx context.Context, arg UpdateRecipeParams) (Rec
 		&i.CookTimeMinutes,
 		&i.ImageUrl,
 		&i.VisibilityStatus,
+		&i.ModerationNote,
 		&i.CreatedAt,
 	)
 	return i, err

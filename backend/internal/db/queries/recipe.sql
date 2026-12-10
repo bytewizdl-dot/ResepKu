@@ -1,5 +1,5 @@
 -- name: ListRecipesFiltered :many
-SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, created_at
+SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at
 FROM recipes
 WHERE (sqlc.narg('include_hidden')::boolean IS TRUE OR visibility_status = 'published')
   AND (sqlc.narg('category_id')::uuid IS NULL OR category_id = sqlc.narg('category_id'))
@@ -37,13 +37,13 @@ WHERE (sqlc.narg('include_hidden')::boolean IS TRUE OR visibility_status = 'publ
   );
 
 -- name: GetRecipeByID :one
-SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, created_at
+SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at
 FROM recipes
 WHERE id = $1
 LIMIT 1;
 
 -- name: ListRecipesByAuthor :many
-SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, created_at
+SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at
 FROM recipes
 WHERE author_id = $1
 ORDER BY created_at DESC;
@@ -51,7 +51,7 @@ ORDER BY created_at DESC;
 -- name: CreateRecipe :one
 INSERT INTO recipes (id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, created_at;
+RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at;
 
 -- name: UpdateRecipe :one
 UPDATE recipes
@@ -62,13 +62,26 @@ SET category_id = $2,
     cook_time_minutes = $6,
     image_url = $7
 WHERE id = $1
-RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, created_at;
+RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at;
 
 -- name: SetRecipeVisibility :one
 UPDATE recipes
 SET visibility_status = $2
 WHERE id = $1
-RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, created_at;
+RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at;
+
+-- name: SetRecipeModeration :one
+UPDATE recipes
+SET visibility_status = $2,
+    moderation_note = $3
+WHERE id = $1
+RETURNING id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at;
+
+-- name: ListPendingRecipes :many
+SELECT id, author_id, category_id, title, description, servings, cook_time_minutes, image_url, visibility_status, moderation_note, created_at
+FROM recipes
+WHERE visibility_status = 'pending'
+ORDER BY created_at ASC;
 
 -- name: DeleteRecipe :exec
 DELETE FROM recipes

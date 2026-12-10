@@ -17,6 +17,7 @@ import (
 	"github.com/resepku/backend/internal/concepts/category"
 	"github.com/resepku/backend/internal/concepts/favorite"
 	"github.com/resepku/backend/internal/concepts/moderation"
+	"github.com/resepku/backend/internal/concepts/notification"
 	"github.com/resepku/backend/internal/concepts/recipe"
 	"github.com/resepku/backend/internal/concepts/review"
 	"github.com/resepku/backend/internal/db"
@@ -42,10 +43,14 @@ func setupTestServer(t *testing.T) (http.Handler, *syncs.Coordinator, func()) {
 		pool.Close()
 		t.Fatalf("failed to ping TEST_DATABASE_URL: %v", err)
 	}
+	if err := shared.EnsureSchema(ctx, pool, "../../migrations/001_init.sql"); err != nil {
+		pool.Close()
+		t.Fatalf("failed to ensure schema on TEST_DATABASE_URL: %v", err)
+	}
 
 	// Reset test database state cleanly before running integration suite
 	_, err = pool.Exec(ctx, `
-		TRUNCATE TABLE reports, reviews, favorites, recipe_steps, recipe_ingredients, recipes, categories, sessions, users CASCADE
+		TRUNCATE TABLE notifications, reports, reviews, favorites, recipe_steps, recipe_ingredients, recipes, categories, sessions, users CASCADE
 	`)
 	if err != nil {
 		pool.Close()
@@ -60,6 +65,7 @@ func setupTestServer(t *testing.T) (http.Handler, *syncs.Coordinator, func()) {
 		favorite.NewService(q),
 		review.NewService(q),
 		moderation.NewService(q),
+		notification.NewService(q),
 	)
 	return api.NewRouter(coord, "http://localhost:3000", false), coord, pool.Close
 }
@@ -214,6 +220,23 @@ func TestHTTPIntegration(t *testing.T) {
 		}
 		_ = json.Unmarshal(res.Body.Bytes(), &env)
 		recipeID = env.Data.ID.String()
+		if env.Data.VisibilityStatus != "pending" {
+			t.Fatalf("expected member recipe to start as pending, got %s", env.Data.VisibilityStatus)
+		}
+
+		// Member sees pending notification
+		notifRes := doReq(t, h, http.MethodGet, "/api/v1/notifications", nil, memberCookie)
+		if notifRes.Code != http.StatusOK || !strings.Contains(notifRes.Body.String(), "recipe_pending") {
+			t.Fatalf("expected pending notification, got %d: %s", notifRes.Code, notifRes.Body.String())
+		}
+
+		// Admin approves the pending recipe
+		modRes := doReq(t, h, http.MethodPatch, "/api/v1/admin/recipes/"+recipeID+"/moderate", map[string]any{
+			"decision": "approve",
+		}, adminCookie)
+		if modRes.Code != http.StatusOK {
+			t.Fatalf("admin moderate approve failed: %d %s", modRes.Code, modRes.Body.String())
+		}
 
 		searchRes := doReq(t, h, http.MethodGet, "/api/v1/recipes?q=Tempe&max_time=15", nil)
 		if searchRes.Code != http.StatusOK || !strings.Contains(searchRes.Body.String(), "Tempe Orek Kilat") {

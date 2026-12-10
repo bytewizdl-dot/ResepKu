@@ -33,7 +33,19 @@ type Recipe struct {
 	CookTimeMinutes  int32       `json:"cook_time_minutes"`
 	ImageUrl         pgtype.Text `json:"image_url"`
 	VisibilityStatus string      `json:"visibility_status"`
+	ModerationNote   string      `json:"moderation_note"`
 	CreatedAt        time.Time   `json:"created_at"`
+}
+
+type Notification struct {
+	ID        uuid.UUID   `json:"id"`
+	UserID    uuid.UUID   `json:"user_id"`
+	RecipeID  pgtype.UUID `json:"recipe_id"`
+	Type      string      `json:"type"`
+	Title     string      `json:"title"`
+	Message   string      `json:"message"`
+	IsRead    bool        `json:"is_read"`
+	CreatedAt time.Time   `json:"created_at"`
 }
 
 type RecipeIngredient struct {

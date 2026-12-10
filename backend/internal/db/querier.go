@@ -13,8 +13,10 @@ import (
 type Querier interface {
 	AddFavorite(ctx context.Context, arg AddFavoriteParams) error
 	CountRecipesFiltered(ctx context.Context, arg CountRecipesFilteredParams) (int64, error)
+	CountUnreadNotificationsByUser(ctx context.Context, userID uuid.UUID) (int64, error)
 	CreateCategory(ctx context.Context, arg CreateCategoryParams) (Category, error)
 	CreateIngredient(ctx context.Context, arg CreateIngredientParams) (RecipeIngredient, error)
+	CreateNotification(ctx context.Context, arg CreateNotificationParams) (Notification, error)
 	CreateRecipe(ctx context.Context, arg CreateRecipeParams) (Recipe, error)
 	CreateReport(ctx context.Context, arg CreateReportParams) (Report, error)
 	CreateReview(ctx context.Context, arg CreateReviewParams) (Review, error)
@@ -42,15 +44,20 @@ type Querier interface {
 	ListFavoriteRecipeIDsByUser(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
 	ListFavoritesByUser(ctx context.Context, userID uuid.UUID) ([]ListFavoritesByUserRow, error)
 	ListIngredientsByRecipe(ctx context.Context, recipeID uuid.UUID) ([]RecipeIngredient, error)
+	ListNotificationsByUser(ctx context.Context, userID uuid.UUID) ([]Notification, error)
+	ListPendingRecipes(ctx context.Context) ([]Recipe, error)
 	ListRecipesByAuthor(ctx context.Context, authorID uuid.UUID) ([]Recipe, error)
 	ListRecipesFiltered(ctx context.Context, arg ListRecipesFilteredParams) ([]Recipe, error)
 	ListReports(ctx context.Context) ([]Report, error)
 	ListReviewsByRecipe(ctx context.Context, arg ListReviewsByRecipeParams) ([]Review, error)
 	ListStepsByRecipe(ctx context.Context, recipeID uuid.UUID) ([]RecipeStep, error)
 	ListUsers(ctx context.Context) ([]ListUsersRow, error)
+	MarkAllNotificationsRead(ctx context.Context, userID uuid.UUID) error
+	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (Notification, error)
 	RemoveAllFavoritesForRecipe(ctx context.Context, recipeID uuid.UUID) error
 	RemoveAllReviewsForRecipe(ctx context.Context, recipeID uuid.UUID) error
 	RemoveFavorite(ctx context.Context, arg RemoveFavoriteParams) error
+	SetRecipeModeration(ctx context.Context, arg SetRecipeModerationParams) (Recipe, error)
 	SetRecipeVisibility(ctx context.Context, arg SetRecipeVisibilityParams) (Recipe, error)
 	SetReviewStatus(ctx context.Context, arg SetReviewStatusParams) (Review, error)
 	SetUserBlocked(ctx context.Context, arg SetUserBlockedParams) (SetUserBlockedRow, error)

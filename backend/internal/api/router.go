@@ -63,6 +63,8 @@ func NewRouter(coord *syncs.Coordinator, frontendOrigin string, isProd bool) htt
 		v1.Patch("/admin/users/{id}/block", s.handleSetUserBlocked)
 		v1.Patch("/admin/users/{id}/credentials", s.handleAdminUpdateUserCredentials)
 		v1.Get("/admin/recipes", s.handleAdminListRecipes)
+		v1.Get("/admin/recipes/pending", s.handleListPendingRecipes)
+		v1.Patch("/admin/recipes/{id}/moderate", s.handleModerateRecipe)
 
 		// Categories (4)
 		v1.Get("/categories", s.handleListCategories)
@@ -93,6 +95,11 @@ func NewRouter(coord *syncs.Coordinator, frontendOrigin string, isProd bool) htt
 		v1.With(limiter.Middleware).Post("/reports", s.handleSubmitReport)
 		v1.Get("/admin/reports", s.handleListReports)
 		v1.Patch("/admin/reports/{reportId}", s.handleResolveReport)
+
+		// Notifications (3)
+		v1.Get("/notifications", s.handleListNotifications)
+		v1.Patch("/notifications/read-all", s.handleMarkAllNotificationsRead)
+		v1.Patch("/notifications/{id}/read", s.handleMarkNotificationRead)
 	})
 
 	return r
