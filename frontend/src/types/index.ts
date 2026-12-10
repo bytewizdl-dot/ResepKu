@@ -26,6 +26,7 @@ export interface User {
     name: string;
     email: string;
     role: Role;
+    is_blocked?: boolean;
 }
 
 export interface Category {
@@ -82,6 +83,10 @@ export interface Report {
     target_type: "recipe" | "review";
     reason: string;
     status: "pending" | "resolved_hidden" | "dismissed";
+    created_at?: string;
+    recipe_id?: string;
+    recipe_title?: string;
+    target_text?: string;
 }
 
 // ---------------------------------------------------------------------------

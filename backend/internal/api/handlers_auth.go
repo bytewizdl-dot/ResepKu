@@ -25,6 +25,10 @@ type updateRoleRequest struct {
 	Role string `json:"role" validate:"required,oneof=visitor member admin"`
 }
 
+type setUserBlockedRequest struct {
+	Blocked bool `json:"blocked"`
+}
+
 func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	var req registerRequest
 	if err := decodeAndValidate(r, &req); err != nil {
@@ -105,6 +109,30 @@ func (s *Server) handleUpdateUserRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updated, err := s.coord.UpdateUserRole(r.Context(), u, targetID, auth.Role(req.Role))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (s *Server) handleSetUserBlocked(w http.ResponseWriter, r *http.Request) {
+	u := userFromContext(r.Context())
+	if u == nil {
+		writeError(w, shared.ErrUnauthorized)
+		return
+	}
+	targetID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		writeError(w, shared.ErrValidation)
+		return
+	}
+	var req setUserBlockedRequest
+	if err := decodeAndValidate(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	updated, err := s.coord.SetUserBlocked(r.Context(), u, targetID, req.Blocked)
 	if err != nil {
 		writeError(w, err)
 		return

@@ -16,3 +16,8 @@ backend/coverage
 backend/coverage.out
 *.exe
 *.out
+.neon
+.env.local
+.agent/
+.agents/
+.graphifyout/

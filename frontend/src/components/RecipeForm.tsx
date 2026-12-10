@@ -180,7 +180,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                 </div>
             )}
             {/* Basic Info */}
-            <div className="space-y-4 border-2 border-foreground bg-white p-5 sm:p-6">
+            <div className="space-y-4 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-sm">
                 <h2 className="font-display text-lg font-black uppercase">
                     Informasi Utama
                 </h2>
@@ -194,7 +194,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
                         placeholder="Contoh: Telur Ceplok Kecap Pedas"
-                        className="border-2 border-foreground"
+                        className="rounded-xl border border-[#DCD6CA]"
                     />
                     {errors.title && (
                         <p className="text-xs font-semibold text-destructive">{errors.title}</p>
@@ -211,7 +211,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                         onChange={(e) => setDescription(e.target.value)}
                         placeholder="Ceritakan singkat kenapa menu ini cocok buat anak kos..."
                         rows={3}
-                        className="border-2 border-foreground"
+                        className="rounded-xl border border-[#DCD6CA]"
                     />
                     {errors.description && (
                         <p className="text-xs font-semibold text-destructive">{errors.description}</p>
@@ -227,7 +227,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                             id="recipe-category"
                             value={categoryId}
                             onChange={(e) => setCategoryId(e.target.value)}
-                            className="flex h-10 w-full border-2 border-foreground bg-white px-3 text-sm font-medium focus:outline-none"
+                            className="flex h-10 w-full rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50 px-3 text-sm font-medium focus:outline-none"
                         >
                             {categories.map((cat) => (
                                 <option key={cat.id} value={cat.id}>
@@ -250,7 +250,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                             min={1}
                             value={servings}
                             onChange={(e) => setServings(e.target.value)}
-                            className="border-2 border-foreground"
+                            className="rounded-xl border border-[#DCD6CA]"
                         />
                         {errors.servings && (
                             <p className="text-xs font-semibold text-destructive">{errors.servings}</p>
@@ -267,7 +267,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                             min={1}
                             value={cookTime}
                             onChange={(e) => setCookTime(e.target.value)}
-                            className="border-2 border-foreground"
+                            className="rounded-xl border border-[#DCD6CA]"
                         />
                         {errors.cook_time_minutes && (
                             <p className="text-xs font-semibold text-destructive">{errors.cook_time_minutes}</p>
@@ -285,7 +285,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                         value={imageUrl}
                         onChange={(e) => setImageUrl(e.target.value)}
                         placeholder="Kosongkan untuk memakai ilustrasi otomatis"
-                        className="border-2 border-foreground"
+                        className="rounded-xl border border-[#DCD6CA]"
                     />
                     {errors.image_url && (
                         <p className="text-xs font-semibold text-destructive">{errors.image_url}</p>
@@ -294,7 +294,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
             </div>
 
             {/* Dynamic Ingredients */}
-            <div className="space-y-4 border-2 border-foreground bg-white p-5 sm:p-6">
+            <div className="space-y-4 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-sm">
                 <div className="flex items-center justify-between">
                     <h2 className="font-display text-lg font-black uppercase">
                         Daftar Bahan
@@ -304,7 +304,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                         variant="outline"
                         size="sm"
                         onClick={addIngredient}
-                        className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                        className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                     >
                         <Plus className="h-4 w-4" />
                         Tambah Bahan
@@ -327,7 +327,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                                 }
                                 placeholder="Qty"
                                 aria-label={`Jumlah bahan ${idx + 1}`}
-                                className="col-span-3 border-2 border-foreground sm:col-span-2"
+                                className="col-span-3 rounded-xl border border-[#DCD6CA] sm:col-span-2"
                             />
                             <Input
                                 value={row.unit}
@@ -336,7 +336,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                                 }
                                 placeholder="Satuan"
                                 aria-label={`Satuan bahan ${idx + 1}`}
-                                className="col-span-4 border-2 border-foreground sm:col-span-3"
+                                className="col-span-4 rounded-xl border border-[#DCD6CA] sm:col-span-3"
                             />
                             <Input
                                 value={row.name}
@@ -345,7 +345,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                                 }
                                 placeholder="Nama bahan (misal: bawang putih)"
                                 aria-label={`Nama bahan ${idx + 1}`}
-                                className="col-span-4 border-2 border-foreground sm:col-span-6"
+                                className="col-span-4 rounded-xl border border-[#DCD6CA] sm:col-span-6"
                             />
                             <Button
                                 type="button"
@@ -364,7 +364,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
             </div>
 
             {/* Dynamic Numbered Steps */}
-            <div className="space-y-4 border-2 border-foreground bg-white p-5 sm:p-6">
+            <div className="space-y-4 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-sm">
                 <div className="flex items-center justify-between">
                     <h2 className="font-display text-lg font-black uppercase">
                         Langkah Memasak
@@ -374,7 +374,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                         variant="outline"
                         size="sm"
                         onClick={addStep}
-                        className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                        className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                     >
                         <Plus className="h-4 w-4" />
                         Tambah Langkah
@@ -384,7 +384,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                 <div className="space-y-3">
                     {steps.map((row, idx) => (
                         <div key={idx} className="flex items-start gap-3">
-                            <span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center border-2 border-foreground bg-primary font-display text-xs font-black">
+                            <span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#DCD6CA] bg-primary font-display text-xs font-black">
                                 {idx + 1}
                             </span>
                             <Textarea
@@ -392,7 +392,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                                 onChange={(e) => updateStep(idx, e.target.value)}
                                 placeholder={`Tuliskan langkah ke-${idx + 1}...`}
                                 rows={2}
-                                className="flex-1 border-2 border-foreground"
+                                className="flex-1 rounded-xl border border-[#DCD6CA]"
                             />
                             <Button
                                 type="button"
@@ -415,14 +415,14 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                     type="button"
                     variant="outline"
                     onClick={() => router.back()}
-                    className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                    className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                 >
                     Batal
                 </Button>
                 <Button
                     type="submit"
                     disabled={submitting}
-                    className="border-2 border-foreground bg-primary px-8 font-display text-xs font-black uppercase text-foreground shadow-[3px_3px_0_0_hsl(var(--ink))] hover:bg-primary/90"
+                    className="rounded-xl border border-[#DCD6CA] bg-primary px-8 font-display text-xs font-black uppercase text-foreground shadow-[3px_3px_0_0_hsl(var(--ink))] hover:bg-primary/90"
                 >
                     {submitting
                         ? "Menyimpan..."

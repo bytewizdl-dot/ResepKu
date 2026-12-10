@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 
@@ -19,6 +20,8 @@ func detUUID(key string) uuid.UUID {
 }
 
 func main() {
+	shared.LoadEnvFile("../.env.local")
+	shared.LoadEnvFile(".env.local")
 	shared.LoadEnvFile(".env")
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
@@ -26,7 +29,12 @@ func main() {
 	}
 
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dbURL)
+	poolCfg, err := pgxpool.ParseConfig(dbURL)
+	if err != nil {
+		log.Fatalf("gagal parse config database: %v", err)
+	}
+	poolCfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		log.Fatalf("gagal koneksi database: %v", err)
 	}
@@ -178,6 +186,7 @@ func main() {
 			desc:       "Penyelamat nasi sisa semalam. Gurih kecap manis dan bawang putih geprek, siap dalam 12 menit tanpa ulekan.",
 			servings:   1,
 			cookTime:   12,
+			imageURL:   "https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=900&q=80",
 			ingredients: []ingSeed{
 				{1, "piring", "nasi putih dingin"},
 				{2, "butir", "telur ayam"},
@@ -200,6 +209,7 @@ func main() {
 			desc:       "Lauk hemat satu papan tempe yang bisa jadi stok makan 3 hari di kulkas kos. Manis gurihnya pas!",
 			servings:   3,
 			cookTime:   20,
+			imageURL:   "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=900&q=80",
 			ingredients: []ingSeed{
 				{1, "papan", "tempe, potong korek api"},
 				{4, "siung", "bawang merah, iris"},
@@ -222,6 +232,7 @@ func main() {
 			desc:       "Upgrade mie instan goreng jadi mie nyemek creamy pedas ala warmindo kekinian dalam 8 menit.",
 			servings:   1,
 			cookTime:   8,
+			imageURL:   "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=80",
 			ingredients: []ingSeed{
 				{1, "bungkus", "mie instan goreng"},
 				{1, "butir", "telur ayam"},
@@ -244,6 +255,7 @@ func main() {
 			desc:       "Kuah asam-gurih menyegarkan dari tomat segar dan serabut telur. Cocok banget pas lagi flu atau hujan deras.",
 			servings:   2,
 			cookTime:   10,
+			imageURL:   "https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=900&q=80",
 			ingredients: []ingSeed{
 				{2, "buah", "tomat merah matang, potong dadu"},
 				{2, "butir", "telur, kocok lepas"},
@@ -265,6 +277,7 @@ func main() {
 			desc:       "Rahasia telur dadar tebal ala rumah makan Padang dengan tambahan tepung beras dan daun bawang melimpah.",
 			servings:   2,
 			cookTime:   15,
+			imageURL:   "https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=900&q=80",
 			ingredients: []ingSeed{
 				{3, "butir", "telur ayam"},
 				{2, "sdm", "tepung beras"},
@@ -286,6 +299,7 @@ func main() {
 			desc:       "Sarapan manis atau camilan lembur tugas yang renyah di luar dan lumer di dalam, cukup pakai teflon.",
 			servings:   1,
 			cookTime:   7,
+			imageURL:   "https://images.unsplash.com/photo-1484723091739-30a097e8f929?auto=format&fit=crop&w=900&q=80",
 			ingredients: []ingSeed{
 				{2, "lembar", "roti tawar"},
 				{1, "buah", "pisang kepok atau cavendish, iris"},

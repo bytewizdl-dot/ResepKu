@@ -49,7 +49,7 @@ function RegisterFormContent() {
 
     return (
         <div className="container mx-auto max-w-md px-4 py-12">
-            <div className="border-2 border-foreground bg-white p-6 shadow-[6px_6px_0_0_hsl(var(--ink))] sm:p-8">
+            <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-sm shadow-[6px_6px_0_0_hsl(var(--ink))] sm:p-8">
                 <p className="bb-eyebrow">Gabung Komunitas</p>
                 <h1 className="bb-heading mt-1 text-3xl">
                     <span className="bb-underline">Daftar Akun</span>
@@ -82,7 +82,7 @@ function RegisterFormContent() {
                             value={name}
                             onChange={(e) => setName(e.target.value)}
                             placeholder="Nama panggilan atau lengkap"
-                            className="border-2 border-foreground"
+                            className="rounded-xl border border-[#DCD6CA]"
                         />
                         {errors.name && (
                             <p className="text-xs font-semibold text-destructive">
@@ -101,7 +101,7 @@ function RegisterFormContent() {
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             placeholder="nama@email.com"
-                            className="border-2 border-foreground"
+                            className="rounded-xl border border-[#DCD6CA]"
                         />
                         {errors.email && (
                             <p className="text-xs font-semibold text-destructive">
@@ -120,7 +120,7 @@ function RegisterFormContent() {
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="Minimal 6 karakter"
-                            className="border-2 border-foreground"
+                            className="rounded-xl border border-[#DCD6CA]"
                         />
                         {errors.password && (
                             <p className="text-xs font-semibold text-destructive">
@@ -132,7 +132,7 @@ function RegisterFormContent() {
                     <Button
                         type="submit"
                         disabled={submitting}
-                        className="w-full border-2 border-foreground bg-primary font-display text-sm font-black uppercase text-foreground shadow-[3px_3px_0_0_hsl(var(--ink))] hover:bg-primary/90"
+                        className="w-full rounded-xl border border-[#DCD6CA] bg-primary font-display text-sm font-black uppercase text-foreground shadow-[3px_3px_0_0_hsl(var(--ink))] hover:bg-primary/90"
                     >
                         {submitting ? "Mendaftar..." : "Daftar Sekarang"}
                     </Button>

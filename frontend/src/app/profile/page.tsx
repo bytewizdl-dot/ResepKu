@@ -83,7 +83,7 @@ export default function ProfilePage() {
                 </p>
                 <Button
                     asChild
-                    className="mt-6 border-2 border-foreground bg-primary font-display text-xs font-extrabold uppercase text-foreground"
+                    className="mt-6 rounded-xl border border-[#DCD6CA] bg-primary font-display text-xs font-extrabold uppercase text-foreground"
                 >
                     <Link href="/login?redirect=/profile">Masuk Sekarang</Link>
                 </Button>
@@ -94,9 +94,9 @@ export default function ProfilePage() {
     return (
         <div className="container mx-auto px-4 py-10">
             {/* User Info Header */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-2 border-foreground bg-primary/20 p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#DCD6CA] bg-primary/20 p-6">
                 <div className="flex items-center gap-4">
-                    <div className="flex h-14 w-14 items-center justify-center border-2 border-foreground bg-primary text-foreground">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-xl border border-[#DCD6CA] bg-primary text-foreground">
                         <UserIcon className="h-7 w-7" />
                     </div>
                     <div>
@@ -112,7 +112,7 @@ export default function ProfilePage() {
 
                 <Button
                     asChild
-                    className="border-2 border-foreground bg-primary font-display text-xs font-extrabold uppercase text-foreground shadow-[2px_2px_0_0_hsl(var(--ink))]"
+                    className="rounded-xl border border-[#DCD6CA] bg-primary font-display text-xs font-extrabold uppercase text-foreground shadow-[2px_2px_0_0_hsl(var(--ink))]"
                 >
                     <Link href="/recipes/new">
                         <Plus className="h-4 w-4" />
@@ -123,16 +123,16 @@ export default function ProfilePage() {
 
             {/* Tabs */}
             <Tabs defaultValue="resep-saya" className="mt-8">
-                <TabsList className="h-auto rounded-none border-2 border-foreground bg-muted p-1">
+                <TabsList className="h-auto rounded-xl rounded-xl border border-[#DCD6CA] bg-muted p-1">
                     <TabsTrigger
                         value="resep-saya"
-                        className="rounded-none font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
+                        className="rounded-xl font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
                     >
                         Resep Saya ({myRecipes.length})
                     </TabsTrigger>
                     <TabsTrigger
                         value="favorit-saya"
-                        className="rounded-none font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
+                        className="rounded-xl font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
                     >
                         Favorit Saya ({favorites.length})
                     </TabsTrigger>
@@ -146,7 +146,7 @@ export default function ProfilePage() {
                             ))}
                         </div>
                     ) : myRecipes.length === 0 ? (
-                        <div className="border-2 border-foreground bg-muted/40 p-8 text-center">
+                        <div className="rounded-xl border border-[#DCD6CA] bg-muted/40 p-8 text-center">
                             <p className="font-display text-lg font-black uppercase">
                                 Belum Ada Resep
                             </p>
@@ -155,7 +155,7 @@ export default function ProfilePage() {
                             </p>
                             <Button
                                 asChild
-                                className="mt-4 border-2 border-foreground bg-primary font-display text-xs font-extrabold uppercase text-foreground"
+                                className="mt-4 rounded-xl border border-[#DCD6CA] bg-primary font-display text-xs font-extrabold uppercase text-foreground"
                             >
                                 <Link href="/recipes/new">Buat Resep Pertama</Link>
                             </Button>
@@ -170,7 +170,7 @@ export default function ProfilePage() {
                                             asChild
                                             variant="outline"
                                             size="sm"
-                                            className="flex-1 border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                                            className="flex-1 rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                                         >
                                             <Link href={`/recipes/${recipe.id}/edit`}>
                                                 <Edit className="h-3.5 w-3.5" />
@@ -182,13 +182,13 @@ export default function ProfilePage() {
                                                 <Button
                                                     variant="destructive"
                                                     size="sm"
-                                                    className="flex-1 border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                                                    className="flex-1 rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                                                 >
                                                     <Trash2 className="h-3.5 w-3.5" />
                                                     Hapus
                                                 </Button>
                                             </AlertDialogTrigger>
-                                            <AlertDialogContent className="border-2 border-foreground bg-white sm:rounded-none">
+                                            <AlertDialogContent className="rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50 sm:rounded-xl">
                                                 <AlertDialogHeader>
                                                     <AlertDialogTitle className="font-display font-black uppercase">
                                                         Hapus Resep?
@@ -199,14 +199,14 @@ export default function ProfilePage() {
                                                     </AlertDialogDescription>
                                                 </AlertDialogHeader>
                                                 <AlertDialogFooter>
-                                                    <AlertDialogCancel className="border-2 border-foreground font-display text-xs font-extrabold uppercase">
+                                                    <AlertDialogCancel className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase">
                                                         Batal
                                                     </AlertDialogCancel>
                                                     <AlertDialogAction
                                                         onClick={() =>
                                                             void handleDeleteRecipe(recipe.id)
                                                         }
-                                                        className="border-2 border-foreground bg-destructive font-display text-xs font-extrabold uppercase text-white"
+                                                        className="rounded-xl border border-[#DCD6CA] bg-destructive font-display text-xs font-extrabold uppercase text-white"
                                                     >
                                                         Ya, Hapus
                                                     </AlertDialogAction>
@@ -228,7 +228,7 @@ export default function ProfilePage() {
                             ))}
                         </div>
                     ) : favorites.length === 0 ? (
-                        <div className="border-2 border-foreground bg-muted/40 p-8 text-center">
+                        <div className="rounded-xl border border-[#DCD6CA] bg-muted/40 p-8 text-center">
                             <p className="font-display text-lg font-black uppercase">
                                 Belum Ada Favorit
                             </p>
@@ -238,7 +238,7 @@ export default function ProfilePage() {
                             <Button
                                 asChild
                                 variant="outline"
-                                className="mt-4 border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                                className="mt-4 rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                             >
                                 <Link href="/recipes">Jelajah Resep</Link>
                             </Button>
@@ -252,7 +252,7 @@ export default function ProfilePage() {
                                         variant="outline"
                                         size="sm"
                                         onClick={() => void handleRemoveFavorite(recipe.id)}
-                                        className="mt-2 border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                                        className="mt-2 rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                                     >
                                         Hapus dari Favorit
                                     </Button>

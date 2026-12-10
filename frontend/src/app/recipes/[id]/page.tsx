@@ -10,6 +10,7 @@ import {
     Clock,
     Edit,
     Flag,
+    Trash2,
     Users,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -32,6 +33,8 @@ import {
     ApiError,
     createReport,
     createReview,
+    deleteRecipe,
+    deleteReview,
     getFavoriteIds,
     getRecipeById,
     getReviews,
@@ -175,12 +178,15 @@ export default function RecipeDetailPage() {
         setSubmittingReview(true);
         try {
             const created = await createReview(recipeId, parsed.data);
-            setReviews((prev) => [created, ...prev]);
+            setReviews((prev) => [
+                created,
+                ...prev.filter((r) => r.id !== created.id && r.user_id !== created.user_id),
+            ]);
             setReviewComment("");
             setReviewRating(5);
             const refreshed = await getRecipeById(recipeId);
             if (refreshed) setRecipe(refreshed);
-            toast.success("Ulasan berhasil ditambahkan!");
+            toast.success("Ulasan berhasil disimpan!");
         } catch (err) {
             if (err instanceof ApiError && err.status === 401) {
                 redirectToLogin();
@@ -189,6 +195,35 @@ export default function RecipeDetailPage() {
             toast.error(err instanceof Error ? err.message : "Gagal mengirim ulasan.");
         } finally {
             setSubmittingReview(false);
+        }
+    };
+
+    const handleDeleteRecipe = async () => {
+        if (!recipe) return;
+        if (!window.confirm(`Hapus resep "${recipe.title}" secara permanen?`)) {
+            return;
+        }
+        try {
+            await deleteRecipe(recipe.id);
+            toast.success("Resep berhasil dihapus.");
+            router.push("/recipes");
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Gagal menghapus resep.");
+        }
+    };
+
+    const handleDeleteReview = async (reviewId: string) => {
+        if (!window.confirm("Hapus ulasan ini?")) {
+            return;
+        }
+        try {
+            await deleteReview(reviewId, recipeId);
+            setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+            const refreshed = await getRecipeById(recipeId);
+            if (refreshed) setRecipe(refreshed);
+            toast.success("Ulasan berhasil dihapus.");
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Gagal menghapus ulasan.");
         }
     };
 
@@ -299,24 +334,36 @@ export default function RecipeDetailPage() {
                         </Button>
 
                         {canEdit && (
-                            <Button
-                                asChild
-                                variant="outline"
-                                size="sm"
-                                className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
-                            >
-                                <Link href={`/recipes/${recipe.id}/edit`}>
-                                    <Edit className="h-4 w-4" />
-                                    Edit
-                                </Link>
-                            </Button>
+                            <>
+                                <Button
+                                    asChild
+                                    variant="outline"
+                                    size="sm"
+                                    className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                                >
+                                    <Link href={`/recipes/${recipe.id}/edit`}>
+                                        <Edit className="h-4 w-4" />
+                                        Edit
+                                    </Link>
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    size="sm"
+                                    onClick={() => void handleDeleteRecipe()}
+                                    className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                                >
+                                    <Trash2 className="h-4 w-4" />
+                                    Hapus
+                                </Button>
+                            </>
                         )}
                     </div>
                 </div>
             </header>
 
             {/* Hero 4:3 Image */}
-            <div className="mt-6 border-2 border-foreground shadow-[5px_5px_0_0_hsl(var(--ink))]">
+            <div className="mt-6 overflow-hidden rounded-2xl border border-[#E7E2D8] shadow-sm">
                 <RecipeImage
                     src={recipe.image_url}
                     alt={recipe.title}
@@ -327,9 +374,9 @@ export default function RecipeDetailPage() {
             {/* Recipe Card (Ingredients & Steps) */}
             <section
                 id="kartu-resep"
-                className="mt-10 scroll-mt-24 border-2 border-foreground bg-white shadow-[6px_6px_0_0_hsl(var(--ink))]"
+                className="mt-10 scroll-mt-24 overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-sm"
             >
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-foreground bg-primary px-5 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E7E2D8] bg-gradient-to-r from-primary/90 to-amber-300/80 px-6 py-4">
                     <div>
                         <p className="font-display text-[11px] font-extrabold uppercase tracking-[0.18em] text-foreground/80">
                             Kartu Resep Praktis
@@ -365,9 +412,9 @@ export default function RecipeDetailPage() {
                     </div>
                 </div>
 
-                <div className="grid divide-y-2 divide-foreground md:grid-cols-12 md:divide-x-2 md:divide-y-0">
+                <div className="grid divide-y divide-[#E7E2D8] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
                     {/* Tap-to-check Ingredients */}
-                    <div className="p-5 md:col-span-5">
+                    <div className="p-6 lg:sticky lg:top-20 lg:col-span-5 lg:self-start">
                         <div className="flex items-center justify-between">
                             <h3 className="font-display text-lg font-black uppercase">
                                 Bahan-Bahan
@@ -417,7 +464,7 @@ export default function RecipeDetailPage() {
                     </div>
 
                     {/* Tap-to-check Steps */}
-                    <div className="p-5 md:col-span-7">
+                    <div className="p-6 lg:col-span-7">
                         <div className="flex items-center justify-between">
                             <h3 className="font-display text-lg font-black uppercase">
                                 Langkah Memasak
@@ -484,7 +531,7 @@ export default function RecipeDetailPage() {
                 {/* Review Form */}
                 <form
                     onSubmit={(e) => void handleSubmitReview(e)}
-                    className="mt-6 border-2 border-foreground bg-muted/30 p-5"
+                    className="mt-6 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-sm"
                 >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <Label className="font-display text-sm font-extrabold uppercase">
@@ -535,27 +582,47 @@ export default function RecipeDetailPage() {
                             Belum ada ulasan. Jadilah yang pertama mencoba resep ini!
                         </p>
                     ) : (
-                        reviews.map((rev) => (
-                            <div
-                                key={rev.id}
-                                className="border-2 border-border bg-white p-4"
-                            >
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="font-display text-sm font-extrabold uppercase">
-                                        {rev.user_name}
-                                    </span>
-                                    <StarRating rating={rev.rating} />
+                        reviews.map((rev) => {
+                            const canDeleteReview = Boolean(
+                                user && (user.id === rev.user_id || role === "admin")
+                            );
+                            return (
+                                <div
+                                    key={rev.id}
+                                    className="rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-xs"
+                                >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="font-display text-sm font-extrabold uppercase">
+                                            {rev.user_name}
+                                        </span>
+                                        <div className="flex items-center gap-3">
+                                            <StarRating rating={rev.rating} />
+                                            {canDeleteReview && (
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() => void handleDeleteReview(rev.id)}
+                                                    aria-label={`Hapus ulasan ${rev.user_name}`}
+                                                    className="h-7 px-2 text-xs font-bold text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                                >
+                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                    Hapus
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </div>
+                                    <p className="mt-2 text-sm text-foreground">{rev.comment}</p>
+                                    <p className="mt-2 text-xs text-muted-foreground">
+                                        {new Date(rev.created_at).toLocaleDateString("id-ID", {
+                                            day: "numeric",
+                                            month: "short",
+                                            year: "numeric",
+                                        })}
+                                    </p>
                                 </div>
-                                <p className="mt-2 text-sm text-foreground">{rev.comment}</p>
-                                <p className="mt-2 text-xs text-muted-foreground">
-                                    {new Date(rev.created_at).toLocaleDateString("id-ID", {
-                                        day: "numeric",
-                                        month: "short",
-                                        year: "numeric",
-                                    })}
-                                </p>
-                            </div>
-                        ))
+                            );
+                        })
                     )}
                 </div>
             </section>

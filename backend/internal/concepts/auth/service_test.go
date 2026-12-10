@@ -104,7 +104,7 @@ func (m *mockAuthStore) GetSessionUser(_ context.Context, token string) (db.GetS
 		return db.GetSessionUserRow{}, pgx.ErrNoRows
 	}
 	u, ok := m.users[s.UserID]
-	if !ok {
+	if !ok || u.IsBlocked {
 		return db.GetSessionUserRow{}, pgx.ErrNoRows
 	}
 	return db.GetSessionUserRow{
@@ -112,12 +112,39 @@ func (m *mockAuthStore) GetSessionUser(_ context.Context, token string) (db.GetS
 		Name:      u.Name,
 		Email:     u.Email,
 		Role:      u.Role,
+		IsBlocked: u.IsBlocked,
 		ExpiresAt: s.ExpiresAt,
 	}, nil
 }
 
 func (m *mockAuthStore) DeleteSession(_ context.Context, token string) error {
 	delete(m.sessions, token)
+	return nil
+}
+
+func (m *mockAuthStore) SetUserBlocked(_ context.Context, arg db.SetUserBlockedParams) (db.SetUserBlockedRow, error) {
+	u, ok := m.users[arg.ID]
+	if !ok {
+		return db.SetUserBlockedRow{}, pgx.ErrNoRows
+	}
+	u.IsBlocked = arg.IsBlocked
+	m.users[arg.ID] = u
+	return db.SetUserBlockedRow{
+		ID:        u.ID,
+		Name:      u.Name,
+		Email:     u.Email,
+		Role:      u.Role,
+		IsBlocked: u.IsBlocked,
+		CreatedAt: u.CreatedAt,
+	}, nil
+}
+
+func (m *mockAuthStore) DeleteSessionsByUser(_ context.Context, userID uuid.UUID) error {
+	for tok, s := range m.sessions {
+		if s.UserID == userID {
+			delete(m.sessions, tok)
+		}
+	}
 	return nil
 }
 
@@ -231,6 +258,30 @@ func TestAuthService(t *testing.T) {
 		users, err := svc.ListUsers(ctx)
 		if err != nil || len(users) != 2 {
 			t.Fatalf("expected 2 users, got %d, err=%v", len(users), err)
+		}
+	})
+
+	t.Run("SetUserBlocked/revokes_sessions_and_blocks_login", func(t *testing.T) {
+		svc := auth.NewService(newMockAuthStore())
+		res, _ := svc.Register(ctx, "Spammer", "spam@resepku.id", "Password123!")
+
+		blocked, err := svc.SetUserBlocked(ctx, res.User.ID, true)
+		if err != nil || !blocked.IsBlocked {
+			t.Fatalf("expected blocked user, got %+v, err=%v", blocked, err)
+		}
+		if _, err := svc.ValidateSession(ctx, res.Token); err != shared.ErrUnauthorized {
+			t.Fatalf("expected ErrUnauthorized for blocked session, got %v", err)
+		}
+		if _, err := svc.Login(ctx, "spam@resepku.id", "Password123!"); err != shared.ErrForbidden {
+			t.Fatalf("expected ErrForbidden for blocked login, got %v", err)
+		}
+
+		unblocked, err := svc.SetUserBlocked(ctx, res.User.ID, false)
+		if err != nil || unblocked.IsBlocked {
+			t.Fatalf("expected unblocked user, got %+v, err=%v", unblocked, err)
+		}
+		if _, err := svc.Login(ctx, "spam@resepku.id", "Password123!"); err != nil {
+			t.Fatalf("expected login to succeed after unblock, got %v", err)
 		}
 	})
 }

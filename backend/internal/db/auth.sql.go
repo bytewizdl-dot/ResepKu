@@ -39,7 +39,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, name, email, password_hash, role)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, name, email, password_hash, role, created_at
+RETURNING id, name, email, password_hash, role, created_at, is_blocked
 `
 
 type CreateUserParams struct {
@@ -66,6 +66,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.PasswordHash,
 		&i.Role,
 		&i.CreatedAt,
+		&i.IsBlocked,
 	)
 	return i, err
 }
@@ -80,12 +81,23 @@ func (q *Queries) DeleteSession(ctx context.Context, token string) error {
 	return err
 }
 
+const deleteSessionsByUser = `-- name: DeleteSessionsByUser :exec
+DELETE FROM sessions
+WHERE user_id = $1
+`
+
+func (q *Queries) DeleteSessionsByUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSessionsByUser, userID)
+	return err
+}
+
 const getSessionUser = `-- name: GetSessionUser :one
-SELECT u.id, u.name, u.email, u.role, s.expires_at
+SELECT u.id, u.name, u.email, u.role, u.is_blocked, s.expires_at
 FROM sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.token = $1
   AND s.expires_at > NOW()
+  AND u.is_blocked = FALSE
 LIMIT 1
 `
 
@@ -94,6 +106,7 @@ type GetSessionUserRow struct {
 	Name      string    `json:"name"`
 	Email     string    `json:"email"`
 	Role      string    `json:"role"`
+	IsBlocked bool      `json:"is_blocked"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
@@ -105,13 +118,14 @@ func (q *Queries) GetSessionUser(ctx context.Context, token string) (GetSessionU
 		&i.Name,
 		&i.Email,
 		&i.Role,
+		&i.IsBlocked,
 		&i.ExpiresAt,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, name, email, password_hash, role, created_at
+SELECT id, name, email, password_hash, role, created_at, is_blocked
 FROM users
 WHERE LOWER(email) = LOWER($1)
 LIMIT 1
@@ -127,12 +141,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (User, error
 		&i.PasswordHash,
 		&i.Role,
 		&i.CreatedAt,
+		&i.IsBlocked,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, name, email, password_hash, role, created_at
+SELECT id, name, email, password_hash, role, created_at, is_blocked
 FROM users
 WHERE id = $1
 LIMIT 1
@@ -148,12 +163,13 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.PasswordHash,
 		&i.Role,
 		&i.CreatedAt,
+		&i.IsBlocked,
 	)
 	return i, err
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, name, email, role, created_at
+SELECT id, name, email, role, is_blocked, created_at
 FROM users
 ORDER BY created_at ASC
 `
@@ -163,6 +179,7 @@ type ListUsersRow struct {
 	Name      string    `json:"name"`
 	Email     string    `json:"email"`
 	Role      string    `json:"role"`
+	IsBlocked bool      `json:"is_blocked"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -180,6 +197,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]ListUsersRow, error) {
 			&i.Name,
 			&i.Email,
 			&i.Role,
+			&i.IsBlocked,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -192,11 +210,46 @@ func (q *Queries) ListUsers(ctx context.Context) ([]ListUsersRow, error) {
 	return items, nil
 }
 
+const setUserBlocked = `-- name: SetUserBlocked :one
+UPDATE users
+SET is_blocked = $2
+WHERE id = $1
+RETURNING id, name, email, role, is_blocked, created_at
+`
+
+type SetUserBlockedParams struct {
+	ID        uuid.UUID `json:"id"`
+	IsBlocked bool      `json:"is_blocked"`
+}
+
+type SetUserBlockedRow struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	IsBlocked bool      `json:"is_blocked"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (q *Queries) SetUserBlocked(ctx context.Context, arg SetUserBlockedParams) (SetUserBlockedRow, error) {
+	row := q.db.QueryRow(ctx, setUserBlocked, arg.ID, arg.IsBlocked)
+	var i SetUserBlockedRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Email,
+		&i.Role,
+		&i.IsBlocked,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const updateUserRole = `-- name: UpdateUserRole :one
 UPDATE users
 SET role = $2
 WHERE id = $1
-RETURNING id, name, email, role, created_at
+RETURNING id, name, email, role, is_blocked, created_at
 `
 
 type UpdateUserRoleParams struct {
@@ -209,6 +262,7 @@ type UpdateUserRoleRow struct {
 	Name      string    `json:"name"`
 	Email     string    `json:"email"`
 	Role      string    `json:"role"`
+	IsBlocked bool      `json:"is_blocked"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -220,6 +274,7 @@ func (q *Queries) UpdateUserRole(ctx context.Context, arg UpdateUserRoleParams) 
 		&i.Name,
 		&i.Email,
 		&i.Role,
+		&i.IsBlocked,
 		&i.CreatedAt,
 	)
 	return i, err

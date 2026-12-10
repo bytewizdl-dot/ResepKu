@@ -55,7 +55,7 @@ export function Navbar() {
     };
 
     return (
-        <header className="sticky top-0 z-40 border-b-2 border-foreground bg-white">
+        <header className="sticky top-0 z-40 border-b border-[#E7E2D8] bg-white/95 shadow-sm backdrop-blur-sm">
             {/* Compact offline demo bar */}
             {isOfflineDemo && (
                 <div className="border-b border-foreground/20 bg-neutral-900 px-4 py-1.5 text-xs text-white">
@@ -99,7 +99,9 @@ export function Navbar() {
                         const active =
                             link.href === "/"
                                 ? pathname === "/"
-                                : pathname.startsWith(link.href);
+                                : link.href === "/recipes"
+                                  ? pathname === "/recipes" || (pathname.startsWith("/recipes/") && pathname !== "/recipes/new")
+                                  : pathname.startsWith(link.href);
                         return (
                             <Link
                                 key={link.href}

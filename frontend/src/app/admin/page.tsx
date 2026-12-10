@@ -3,10 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
+    Ban,
     CheckCircle2,
     Edit,
+    ExternalLink,
     EyeOff,
     FolderPlus,
+    Search,
     ShieldAlert,
     ShieldCheck,
     Trash2,
@@ -24,20 +27,25 @@ import {
     ApiError,
     createCategory,
     deleteCategory,
+    deleteRecipe,
+    getAdminRecipes,
     getCategories,
     getReports,
     getUsers,
     resolveReport,
+    setUserBlocked,
     updateCategory,
     updateUserRole,
 } from "@/lib/api";
 import { categorySchema, zodFieldErrors } from "@/lib/validation";
-import type { Category, Report, ReportAction, Role, User } from "@/types";
+import type { Category, Recipe, Report, ReportAction, Role, User } from "@/types";
 
 export default function AdminPage() {
-    const { role, loading: authLoading, isOfflineDemo, switchDemoRole } = useAuth();
+    const { user: currentUser, role, loading: authLoading, isOfflineDemo, switchDemoRole } = useAuth();
 
     const [reports, setReports] = useState<Report[]>([]);
+    const [recipes, setRecipes] = useState<Recipe[]>([]);
+    const [recipeQuery, setRecipeQuery] = useState("");
     const [categories, setCategories] = useState<Category[]>([]);
     const [users, setUsers] = useState<User[]>([]);
     const [loading, setLoading] = useState(true);
@@ -56,12 +64,14 @@ export default function AdminPage() {
         }
         setLoading(true);
         try {
-            const [reps, cats, usrs] = await Promise.all([
+            const [reps, recs, cats, usrs] = await Promise.all([
                 getReports(),
+                getAdminRecipes({ limit: 50 }),
                 getCategories(),
                 getUsers(),
             ]);
             setReports(reps);
+            setRecipes(recs.items);
             setCategories(cats);
             setUsers(usrs);
         } finally {
@@ -136,6 +146,34 @@ export default function AdminPage() {
         toast.success(`Peran ${updated.name} diubah menjadi ${nextRole}.`);
     };
 
+    const handleToggleUserBlocked = async (usr: User) => {
+        const nextBlocked = !usr.is_blocked;
+        try {
+            const updated = await setUserBlocked(usr.id, nextBlocked);
+            setUsers((prev) => prev.map((u) => (u.id === usr.id ? updated : u)));
+            toast.success(
+                nextBlocked
+                    ? `Akun ${updated.name} diblokir.`
+                    : `Blokir akun ${updated.name} dibuka.`
+            );
+        } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : "Gagal memperbarui status blokir.");
+        }
+    };
+
+    const handleDeleteRecipe = async (rec: Recipe) => {
+        if (!window.confirm(`Hapus resep "${rec.title}" secara permanen?`)) {
+            return;
+        }
+        try {
+            await deleteRecipe(rec.id);
+            setRecipes((prev) => prev.filter((r) => r.id !== rec.id));
+            toast.success(`Resep "${rec.title}" dihapus.`);
+        } catch (err) {
+            toast.error(err instanceof ApiError ? err.message : "Gagal menghapus resep.");
+        }
+    };
+
     if (authLoading) {
         return (
             <div className="container mx-auto px-4 py-10">
@@ -157,7 +195,7 @@ export default function AdminPage() {
                     <Button
                         asChild
                         variant="outline"
-                        className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                        className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                     >
                         <Link href="/login?redirect=/admin">Masuk sebagai Admin</Link>
                     </Button>
@@ -165,7 +203,7 @@ export default function AdminPage() {
                         <Button
                             type="button"
                             onClick={() => void switchDemoRole("admin")}
-                            className="border-2 border-foreground bg-primary font-display text-xs font-extrabold uppercase text-foreground"
+                            className="rounded-xl border border-[#DCD6CA] bg-primary font-display text-xs font-extrabold uppercase text-foreground"
                         >
                             Aktifkan Demo Admin
                         </Button>
@@ -188,22 +226,28 @@ export default function AdminPage() {
             </div>
 
             <Tabs defaultValue="laporan" className="mt-8">
-                <TabsList className="h-auto flex-wrap rounded-none border-2 border-foreground bg-muted p-1">
+                <TabsList className="h-auto flex-wrap rounded-xl border border-[#E7E2D8] bg-[#F7F5F0] p-1">
                     <TabsTrigger
                         value="laporan"
-                        className="rounded-none font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
+                        className="rounded-xl font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
                     >
                         Laporan Masuk ({reports.filter((r) => r.status === "pending").length})
                     </TabsTrigger>
                     <TabsTrigger
+                        value="resep"
+                        className="rounded-xl font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
+                    >
+                        Kelola Resep ({recipes.length})
+                    </TabsTrigger>
+                    <TabsTrigger
                         value="kategori"
-                        className="rounded-none font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
+                        className="rounded-xl font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
                     >
                         Kelola Kategori ({categories.length})
                     </TabsTrigger>
                     <TabsTrigger
                         value="pengguna"
-                        className="rounded-none font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
+                        className="rounded-xl font-display text-xs font-extrabold uppercase data-[state=active]:bg-primary data-[state=active]:text-foreground"
                     >
                         Kelola Pengguna ({users.length})
                     </TabsTrigger>
@@ -214,7 +258,7 @@ export default function AdminPage() {
                     {loading ? (
                         <Skeleton className="h-48 w-full" />
                     ) : reports.length === 0 ? (
-                        <div className="border-2 border-foreground bg-muted/30 p-8 text-center">
+                        <div className="rounded-xl border border-[#DCD6CA] bg-muted/30 p-8 text-center">
                             <p className="font-display text-lg font-black uppercase">
                                 Tidak Ada Laporan
                             </p>
@@ -223,16 +267,22 @@ export default function AdminPage() {
                         reports.map((rep) => (
                             <div
                                 key={rep.id}
-                                className="flex flex-col justify-between gap-4 border-2 border-foreground bg-white p-5 sm:flex-row sm:items-center"
+                                className="flex flex-col justify-between gap-4 rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-sm sm:flex-row sm:items-center"
                             >
-                                <div className="space-y-1">
+                                <div className="space-y-1.5">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <span className="border border-foreground bg-muted px-2 py-0.5 font-display text-[11px] font-extrabold uppercase">
                                             {rep.target_type === "recipe" ? "Resep" : "Ulasan"}
                                         </span>
-                                        <span className="text-xs font-semibold text-muted-foreground">
-                                            Target: {rep.target_id}
-                                        </span>
+                                        {rep.recipe_title ? (
+                                            <span className="font-display text-xs font-black uppercase text-foreground">
+                                                {rep.recipe_title}
+                                            </span>
+                                        ) : (
+                                            <span className="text-xs font-semibold text-muted-foreground">
+                                                Target: {rep.target_id}
+                                            </span>
+                                        )}
                                         <span
                                             className={`px-2 py-0.5 font-display text-[11px] font-extrabold uppercase ${
                                                 rep.status === "pending"
@@ -250,49 +300,152 @@ export default function AdminPage() {
                                         </span>
                                     </div>
                                     <p className="text-sm font-medium text-foreground">
-                                        {rep.reason}
+                                        Alasan: {rep.reason}
                                     </p>
+                                    {rep.target_text && (
+                                        <p className="line-clamp-2 text-xs text-muted-foreground">
+                                            {rep.target_type === "review" ? "Ulasan: " : "Deskripsi: "}
+                                            {rep.target_text}
+                                        </p>
+                                    )}
                                 </div>
 
-                                {rep.status === "pending" && (
-                                    <div className="flex shrink-0 flex-wrap gap-2">
+                                <div className="flex shrink-0 flex-wrap gap-2">
+                                    {rep.recipe_id && (
                                         <Button
-                                            type="button"
+                                            asChild
                                             variant="outline"
                                             size="sm"
-                                            onClick={() =>
-                                                void handleResolveReport(rep.id, "dismiss")
-                                            }
-                                            className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                                            className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                                         >
-                                            <CheckCircle2 className="h-4 w-4" />
-                                            Abaikan
+                                            <Link href={`/recipes/${rep.recipe_id}`}>
+                                                <ExternalLink className="h-4 w-4" />
+                                                Lihat Resep
+                                            </Link>
                                         </Button>
-                                        <Button
-                                            type="button"
-                                            variant="destructive"
-                                            size="sm"
-                                            onClick={() =>
-                                                void handleResolveReport(rep.id, "hide")
-                                            }
-                                            className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
-                                        >
-                                            <EyeOff className="h-4 w-4" />
-                                            Sembunyikan Target
-                                        </Button>
-                                    </div>
-                                )}
+                                    )}
+                                    {rep.status === "pending" && (
+                                        <>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() =>
+                                                    void handleResolveReport(rep.id, "dismiss")
+                                                }
+                                                className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
+                                            >
+                                                <CheckCircle2 className="h-4 w-4" />
+                                                Abaikan
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                variant="destructive"
+                                                size="sm"
+                                                onClick={() =>
+                                                    void handleResolveReport(rep.id, "hide")
+                                                }
+                                                className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
+                                            >
+                                                <EyeOff className="h-4 w-4" />
+                                                Sembunyikan Target
+                                            </Button>
+                                        </>
+                                    )}
+                                </div>
                             </div>
                         ))
                     )}
                 </TabsContent>
 
-                {/* Tab 2: Kelola Kategori */}
+                {/* Tab 2: Kelola Resep */}
+                <TabsContent value="resep" className="mt-6 space-y-4">
+                    <div className="relative max-w-md">
+                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                            value={recipeQuery}
+                            onChange={(e) => setRecipeQuery(e.target.value)}
+                            placeholder="Cari judul resep atau penulis..."
+                            className="rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50 pl-9"
+                        />
+                    </div>
+                    {recipes
+                        .filter((r) => {
+                            const q = recipeQuery.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                                r.title.toLowerCase().includes(q) ||
+                                r.author_name.toLowerCase().includes(q) ||
+                                r.category_name.toLowerCase().includes(q)
+                            );
+                        })
+                        .map((rec) => (
+                            <div
+                                key={rec.id}
+                                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-sm"
+                            >
+                                <div className="space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h3 className="font-display text-base font-black uppercase">
+                                            {rec.title}
+                                        </h3>
+                                        <span className="border border-foreground bg-muted px-2 py-0.5 font-display text-[11px] font-extrabold uppercase">
+                                            {rec.category_name}
+                                        </span>
+                                        {rec.visibility_status === "hidden" && (
+                                            <span className="bg-destructive px-2 py-0.5 font-display text-[11px] font-extrabold uppercase text-white">
+                                                Disembunyikan
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                        Oleh {rec.author_name} · ★ ({rec.avg_rating > 0 ? rec.avg_rating.toFixed(1) : "Baru"})
+                                    </p>
+                                </div>
+                                <div className="flex shrink-0 flex-wrap gap-2">
+                                    <Button
+                                        asChild
+                                        variant="outline"
+                                        size="sm"
+                                        className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
+                                    >
+                                        <Link href={`/recipes/${rec.id}`}>
+                                            <ExternalLink className="h-3.5 w-3.5" />
+                                            Lihat
+                                        </Link>
+                                    </Button>
+                                    <Button
+                                        asChild
+                                        variant="outline"
+                                        size="sm"
+                                        className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
+                                    >
+                                        <Link href={`/recipes/${rec.id}/edit`}>
+                                            <Edit className="h-3.5 w-3.5" />
+                                            Edit
+                                        </Link>
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="destructive"
+                                        size="sm"
+                                        onClick={() => void handleDeleteRecipe(rec)}
+                                        className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        Hapus
+                                    </Button>
+                                </div>
+                            </div>
+                        ))}
+                </TabsContent>
+
+                {/* Tab 3: Kelola Kategori */}
                 <TabsContent value="kategori" className="mt-6 grid gap-8 lg:grid-cols-12">
                     <form
                         onSubmit={(e) => void handleSaveCategory(e)}
                         noValidate
-                        className="h-fit space-y-4 border-2 border-foreground bg-muted/30 p-5 lg:col-span-5"
+                        className="h-fit space-y-4 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-sm lg:col-span-5"
                     >
                         <h2 className="flex items-center gap-2 font-display text-lg font-black uppercase">
                             <FolderPlus className="h-5 w-5" />
@@ -307,7 +460,7 @@ export default function AdminPage() {
                                 value={catName}
                                 onChange={(e) => setCatName(e.target.value)}
                                 placeholder="Misal: Olahan Tahu"
-                                className="border-2 border-foreground bg-white"
+                                className="rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50"
                             />
                             {catErrors.name && (
                                 <p className="text-xs font-semibold text-destructive">
@@ -325,7 +478,7 @@ export default function AdminPage() {
                                 onChange={(e) => setCatDesc(e.target.value)}
                                 placeholder="Deskripsi singkat kategori..."
                                 rows={3}
-                                className="border-2 border-foreground bg-white"
+                                className="rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50"
                             />
                             {catErrors.description && (
                                 <p className="text-xs font-semibold text-destructive">
@@ -343,7 +496,7 @@ export default function AdminPage() {
                                         setCatName("");
                                         setCatDesc("");
                                     }}
-                                    className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                                    className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                                 >
                                     Batal
                                 </Button>
@@ -351,7 +504,7 @@ export default function AdminPage() {
                             <Button
                                 type="submit"
                                 disabled={savingCategory}
-                                className="border-2 border-foreground bg-primary font-display text-xs font-extrabold uppercase text-foreground"
+                                className="rounded-xl border border-[#DCD6CA] bg-primary font-display text-xs font-extrabold uppercase text-foreground"
                             >
                                 {editingCategoryId ? "Simpan Perubahan" : "Tambah Kategori"}
                             </Button>
@@ -362,7 +515,7 @@ export default function AdminPage() {
                         {categories.map((cat) => (
                             <div
                                 key={cat.id}
-                                className="flex flex-wrap items-center justify-between gap-3 border-2 border-foreground bg-white p-4"
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50 p-4"
                             >
                                 <div>
                                     <h3 className="font-display text-base font-black uppercase">
@@ -378,7 +531,7 @@ export default function AdminPage() {
                                         variant="outline"
                                         size="sm"
                                         onClick={() => handleStartEditCategory(cat)}
-                                        className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                                        className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                                     >
                                         <Edit className="h-3.5 w-3.5" />
                                         Edit
@@ -388,7 +541,7 @@ export default function AdminPage() {
                                         variant="destructive"
                                         size="sm"
                                         onClick={() => void handleDeleteCategory(cat.id)}
-                                        className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                                        className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                                     >
                                         <Trash2 className="h-3.5 w-3.5" />
                                         Hapus
@@ -404,21 +557,28 @@ export default function AdminPage() {
                     {users.map((usr) => (
                         <div
                             key={usr.id}
-                            className="flex flex-wrap items-center justify-between gap-4 border-2 border-foreground bg-white p-4"
+                            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-sm"
                         >
                             <div className="flex items-center gap-3">
-                                <span className="flex h-10 w-10 items-center justify-center border-2 border-foreground bg-muted">
+                                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#DCD6CA] bg-muted">
                                     <Users className="h-4 w-4" />
                                 </span>
                                 <div>
-                                    <p className="font-display text-sm font-black uppercase">
-                                        {usr.name}
-                                    </p>
+                                    <div className="flex items-center gap-2">
+                                        <p className="font-display text-sm font-black uppercase">
+                                            {usr.name}
+                                        </p>
+                                        {usr.is_blocked && (
+                                            <span className="bg-destructive px-2 py-0.5 font-display text-[10px] font-extrabold uppercase text-white">
+                                                Diblokir
+                                            </span>
+                                        )}
+                                    </div>
                                     <p className="text-xs text-muted-foreground">{usr.email}</p>
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <Label
                                     htmlFor={`role-${usr.id}`}
                                     className="font-display text-xs font-extrabold uppercase text-muted-foreground"
@@ -434,12 +594,23 @@ export default function AdminPage() {
                                             e.target.value as Role
                                         )
                                     }
-                                    className="h-9 border-2 border-foreground bg-white px-2.5 font-display text-xs font-extrabold uppercase"
+                                    className="h-9 rounded-xl border border-[#DCD6CA] bg-[#F7F5F0] focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-amber-400/50 px-2.5 font-display text-xs font-extrabold uppercase"
                                 >
                                     <option value="visitor">Visitor</option>
                                     <option value="member">Member</option>
                                     <option value="admin">Admin</option>
                                 </select>
+                                <Button
+                                    type="button"
+                                    variant={usr.is_blocked ? "outline" : "destructive"}
+                                    size="sm"
+                                    disabled={currentUser?.id === usr.id}
+                                    onClick={() => void handleToggleUserBlocked(usr)}
+                                    className="rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
+                                >
+                                    <Ban className="h-3.5 w-3.5" />
+                                    {usr.is_blocked ? "Buka Blokir" : "Blokir"}
+                                </Button>
                             </div>
                         </div>
                     ))}

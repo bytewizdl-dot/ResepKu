@@ -86,4 +86,5 @@ type User struct {
 	PasswordHash string    `json:"password_hash"`
 	Role         string    `json:"role"`
 	CreatedAt    time.Time `json:"created_at"`
+	IsBlocked    bool      `json:"is_blocked"`
 }

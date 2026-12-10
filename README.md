@@ -14,7 +14,7 @@ Monorepo full-stack untuk platform resep masakan anak kos dalam Bahasa Indonesia
 
 | Peran | Email | Kata Sandi | Hak Akses |
 |---|---|---|---|
-| `admin` | `admin@resepku.id` | `Password123!` | Moderasi laporan, kelola kategori, kelola peran pengguna |
+| `admin` | `admin@resepku.id` | `Password123!` | Moderasi laporan, kelola/hapus resep & ulasan, kelola kategori, kelola peran & blokir akun pengguna |
 | `member` | `sari@resepku.id` | `Password123!` | Tulis/edit/hapus resep sendiri, favorit, ulasan, laporkan |
 | `member` | `budi@resepku.id` | `Password123!` | Sama seperti member |
 | `visitor` | *(tanpa login)* | — | Jelajah, cari, filter, skala porsi `1x/2x`, centang bahan/langkah |

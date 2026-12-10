@@ -58,7 +58,7 @@ export default function HomePage() {
             <section className="bb-doodle border-b-2 border-foreground">
                 <div className="container mx-auto px-4 py-12 md:py-16">
                     <div className="mx-auto max-w-3xl text-center">
-                        <span className="bb-eyebrow inline-block border border-foreground bg-white px-3 py-1 text-foreground">
+                        <span className="bb-eyebrow inline-block rounded-full border border-[#E7E2D8] bg-white/95 px-3.5 py-1 text-foreground shadow-sm">
                             Edisi Anak Kos • Hemat &amp; Praktis
                         </span>
                         <h1 className="mt-4 font-display text-3xl font-black uppercase leading-[1.05] tracking-tight text-foreground sm:text-5xl">
@@ -84,12 +84,12 @@ export default function HomePage() {
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     placeholder="Cari resep, misal: telur, kangkung, rice cooker..."
                                     aria-label="Cari resep"
-                                    className="h-12 border-2 border-foreground bg-white pl-10 text-base shadow-[3px_3px_0_0_hsl(var(--ink))] focus-visible:ring-0"
+                                    className="h-12 rounded-xl border border-[#DCD6CA] bg-white pl-10 text-base shadow-sm focus-visible:border-amber-400 focus-visible:ring-2 focus-visible:ring-amber-400/50"
                                 />
                             </div>
                             <Button
                                 type="submit"
-                                className="h-12 border-2 border-foreground bg-foreground px-6 font-display text-sm font-black uppercase tracking-wide text-white shadow-[3px_3px_0_0_hsl(var(--ink))] hover:bg-foreground/90"
+                                className="h-12 rounded-xl bg-foreground px-6 font-display text-sm font-black uppercase tracking-wide text-white shadow-sm hover:bg-foreground/90"
                             >
                                 Cari Resep
                             </Button>
@@ -99,7 +99,7 @@ export default function HomePage() {
             </section>
 
             {/* Horizontal Category Pills */}
-            <section className="border-b border-border bg-white">
+            <section className="border-b border-[#E7E2D8] bg-white/80 backdrop-blur-sm">
                 <div className="container mx-auto px-4 py-4">
                     <div className="scrollbar-none flex items-center gap-2 overflow-x-auto pb-1">
                         <span className="shrink-0 font-display text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
@@ -107,7 +107,7 @@ export default function HomePage() {
                         </span>
                         <Link
                             href="/recipes"
-                            className="shrink-0 border-2 border-foreground bg-primary px-3.5 py-1.5 font-display text-xs font-extrabold uppercase tracking-wide text-foreground transition-transform hover:-translate-y-0.5"
+                            className="shrink-0 rounded-full border border-foreground/20 bg-primary px-4 py-1.5 font-display text-xs font-extrabold uppercase tracking-wide text-foreground shadow-xs transition-transform hover:-translate-y-0.5"
                         >
                             Semua Resep
                         </Link>
@@ -115,7 +115,7 @@ export default function HomePage() {
                             <Link
                                 key={cat.id}
                                 href={`/recipes?category=${encodeURIComponent(cat.id)}`}
-                                className="shrink-0 border-2 border-foreground bg-white px-3.5 py-1.5 font-display text-xs font-extrabold uppercase tracking-wide text-foreground transition-colors hover:bg-accent"
+                                className="shrink-0 rounded-full border border-[#E7E2D8] bg-white px-4 py-1.5 font-display text-xs font-extrabold uppercase tracking-wide text-foreground transition-colors hover:border-amber-300 hover:bg-amber-50"
                             >
                                 {cat.name}
                             </Link>
@@ -124,8 +124,8 @@ export default function HomePage() {
                 </div>
             </section>
 
-            {/* Gray Stats Band */}
-            <section className="border-b border-border bg-muted">
+            {/* Warm Stats Band */}
+            <section className="border-b border-[#E7E2D8] bg-[#F7F5F0]">
                 <div className="container mx-auto grid grid-cols-1 divide-y divide-border px-4 py-5 text-center sm:grid-cols-3 sm:divide-x sm:divide-y-0">
                     <div className="py-2 sm:py-0">
                         <p className="font-display text-2xl font-black text-foreground">

@@ -26,6 +26,7 @@ type Querier interface {
 	DeleteRecipe(ctx context.Context, id uuid.UUID) error
 	DeleteReview(ctx context.Context, id uuid.UUID) error
 	DeleteSession(ctx context.Context, token string) error
+	DeleteSessionsByUser(ctx context.Context, userID uuid.UUID) error
 	DeleteStepsByRecipe(ctx context.Context, recipeID uuid.UUID) error
 	GetCategoryByID(ctx context.Context, id uuid.UUID) (Category, error)
 	GetCategoryByName(ctx context.Context, lower string) (Category, error)
@@ -51,6 +52,7 @@ type Querier interface {
 	RemoveFavorite(ctx context.Context, arg RemoveFavoriteParams) error
 	SetRecipeVisibility(ctx context.Context, arg SetRecipeVisibilityParams) (Recipe, error)
 	SetReviewStatus(ctx context.Context, arg SetReviewStatusParams) (Review, error)
+	SetUserBlocked(ctx context.Context, arg SetUserBlockedParams) (SetUserBlockedRow, error)
 	UpdateCategory(ctx context.Context, arg UpdateCategoryParams) (Category, error)
 	UpdateRecipe(ctx context.Context, arg UpdateRecipeParams) (Recipe, error)
 	UpdateReportStatus(ctx context.Context, arg UpdateReportStatusParams) (Report, error)

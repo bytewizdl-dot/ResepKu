@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { UtensilsCrossed } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface RecipeImageProps {
@@ -8,27 +9,44 @@ interface RecipeImageProps {
     alt: string;
     categoryName?: string;
     className?: string;
+    imgClassName?: string;
     aspectClass?: string;
 }
 
-function getPaletteForCategory(categoryName?: string) {
-    const key = (categoryName ?? "").toLowerCase();
-    if (key.includes("rice cooker")) {
-        return { bg: "#FFF3CD", accent: "#FFC72C", plate: "#FFFFFF", label: "RICE COOKER" };
+const FOOD_PHOTOS = {
+    kangkung: "/images/tumis-kangkung.jpg",
+    pepes: "/images/pepes-ayam.jpg",
+    nasgor: "https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=900&q=80",
+    tempe: "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=900&q=80",
+    mie: "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=80",
+    sup: "https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=900&q=80",
+    telur: "https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=900&q=80",
+    roti: "https://images.unsplash.com/photo-1484723091739-30a097e8f929?auto=format&fit=crop&w=900&q=80",
+    ayam: "https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?auto=format&fit=crop&w=900&q=80",
+    sayur: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=80",
+};
+
+function resolveFoodFallbackUrl(alt: string, categoryName?: string): string {
+    const text = `${alt} ${categoryName ?? ""}`.toLowerCase();
+    if (text.includes("kangkung")) return FOOD_PHOTOS.kangkung;
+    if (text.includes("pepes")) return FOOD_PHOTOS.pepes;
+    if (text.includes("nasi goreng") || text.includes("nasgor")) return FOOD_PHOTOS.nasgor;
+    if (text.includes("tempe") || text.includes("tahu")) return FOOD_PHOTOS.tempe;
+    if (text.includes("mie") || text.includes("indomie")) return FOOD_PHOTOS.mie;
+    if (text.includes("sup") || text.includes("kuah") || text.includes("soto")) return FOOD_PHOTOS.sup;
+    if (text.includes("roti") || text.includes("pisang") || text.includes("dessert") || text.includes("minuman")) {
+        return FOOD_PHOTOS.roti;
     }
-    if (key.includes("tumis")) {
-        return { bg: "#E9F5E8", accent: "#4E8D56", plate: "#FFFFFF", label: "TUMIS KILAT" };
-    }
-    if (key.includes("telur") || key.includes("tempe")) {
-        return { bg: "#FEF0D8", accent: "#E08E26", plate: "#FFFFFF", label: "TELUR & TEMPE" };
-    }
-    if (key.includes("mie") || key.includes("nasi")) {
-        return { bg: "#FCE8E6", accent: "#D9534F", plate: "#FFFFFF", label: "MIE & NASI" };
-    }
-    if (key.includes("kuah")) {
-        return { bg: "#E6F2FA", accent: "#3B82B6", plate: "#FFFFFF", label: "KUAH HANGAT" };
-    }
-    return { bg: "#FFF7DF", accent: "#FFC72C", plate: "#FFFFFF", label: "MENU KOS" };
+    if (text.includes("telur") || text.includes("dadar") || text.includes("sarapan")) return FOOD_PHOTOS.telur;
+    if (text.includes("ayam") || text.includes("daging") || text.includes("rice cooker")) return FOOD_PHOTOS.ayam;
+    if (text.includes("sayur") || text.includes("tumis")) return FOOD_PHOTOS.sayur;
+    return FOOD_PHOTOS.nasgor;
+}
+
+function isPlaceholderSrc(src?: string): boolean {
+    if (!src || !src.trim()) return true;
+    const lower = src.toLowerCase();
+    return lower.includes("placeholder") || lower.endsWith(".svg");
 }
 
 export function RecipeImage({
@@ -36,138 +54,59 @@ export function RecipeImage({
     alt,
     categoryName,
     className,
+    imgClassName,
     aspectClass = "aspect-[4/3]",
 }: RecipeImageProps) {
-    const [hasError, setHasError] = useState(false);
-    const palette = getPaletteForCategory(categoryName);
+    const fallbackUrl = resolveFoodFallbackUrl(alt, categoryName);
+    const initialSrc = isPlaceholderSrc(src) ? fallbackUrl : src!;
 
-    const showFallback = !src || hasError;
+    const [currentSrc, setCurrentSrc] = useState(initialSrc);
+    const [failedAll, setFailedAll] = useState(false);
+
+    useEffect(() => {
+        setCurrentSrc(isPlaceholderSrc(src) ? fallbackUrl : src!);
+        setFailedAll(false);
+    }, [src, fallbackUrl]);
+
+    const handleError = () => {
+        if (currentSrc !== fallbackUrl) {
+            setCurrentSrc(fallbackUrl);
+        } else {
+            setFailedAll(true);
+        }
+    };
 
     return (
         <div
             className={cn(
-                "relative w-full overflow-hidden bg-muted",
+                "relative w-full overflow-hidden bg-gradient-to-br from-amber-50 to-stone-100",
                 aspectClass,
                 className
             )}
         >
-            {showFallback ? (
-                <svg
-                    viewBox="0 0 400 300"
-                    className="h-full w-full"
+            {failedAll ? (
+                <div
                     role="img"
                     aria-label={alt}
+                    className="flex h-full w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-amber-50 via-[#FAF8F5] to-amber-100/70 p-4 text-center"
                 >
-                    <rect width="400" height="300" fill={palette.bg} />
-                    {/* Subtle editorial grid */}
-                    <path
-                        d="M0 75H400M0 150H400M0 225H400M100 0V300M200 0V300M300 0V300"
-                        stroke="#1B1B1B"
-                        strokeOpacity="0.05"
-                        strokeWidth="1"
-                    />
-                    {/* Plate shadow */}
-                    <circle cx="204" cy="154" r="82" fill="#1B1B1B" fillOpacity="0.09" />
-                    {/* Plate */}
-                    <circle
-                        cx="200"
-                        cy="150"
-                        r="82"
-                        fill={palette.plate}
-                        stroke="#1B1B1B"
-                        strokeWidth="3"
-                    />
-                    <circle
-                        cx="200"
-                        cy="150"
-                        r="62"
-                        fill="none"
-                        stroke="#1B1B1B"
-                        strokeOpacity="0.14"
-                        strokeWidth="2"
-                        strokeDasharray="6 4"
-                    />
-                    {/* Food bowl / garnish illustration */}
-                    <ellipse
-                        cx="200"
-                        cy="152"
-                        rx="44"
-                        ry="34"
-                        fill={palette.accent}
-                        fillOpacity="0.25"
-                        stroke="#1B1B1B"
-                        strokeWidth="2.5"
-                    />
-                    <circle cx="185" cy="146" r="10" fill={palette.accent} stroke="#1B1B1B" strokeWidth="2" />
-                    <circle cx="212" cy="144" r="8" fill="#FFFFFF" stroke="#1B1B1B" strokeWidth="2" />
-                    <path
-                        d="M178 164c12 8 32 8 44 0"
-                        stroke="#1B1B1B"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        fill="none"
-                    />
-                    {/* Steam lines */}
-                    <path
-                        d="M180 96c0-10 8-10 8-20M200 92c0-10 8-10 8-20M220 96c0-10 8-10 8-20"
-                        stroke="#1B1B1B"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        fill="none"
-                    />
-                    {/* Fork & spoon */}
-                    <path
-                        d="M90 105v90M82 105v32c0 8 16 8 16 0v-32M90 137v58"
-                        stroke="#1B1B1B"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        fill="none"
-                    />
-                    <ellipse
-                        cx="310"
-                        cy="122"
-                        rx="10"
-                        ry="16"
-                        fill={palette.accent}
-                        stroke="#1B1B1B"
-                        strokeWidth="2.5"
-                    />
-                    <path
-                        d="M310 138v57"
-                        stroke="#1B1B1B"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                    />
-                    {/* Category stamp */}
-                    <rect
-                        x="20"
-                        y="246"
-                        width="136"
-                        height="30"
-                        fill="#FFC72C"
-                        stroke="#1B1B1B"
-                        strokeWidth="2"
-                    />
-                    <text
-                        x="88"
-                        y="266"
-                        textAnchor="middle"
-                        fontSize="11"
-                        fontWeight="800"
-                        fill="#1B1B1B"
-                        fontFamily="sans-serif"
-                        letterSpacing="1"
-                    >
-                        {palette.label}
-                    </text>
-                </svg>
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/20 text-foreground">
+                        <UtensilsCrossed className="h-6 w-6" />
+                    </span>
+                    <span className="line-clamp-1 font-display text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                        {categoryName || "Menu Resepku"}
+                    </span>
+                </div>
             ) : (
                 <img
-                    src={src}
+                    src={currentSrc}
                     alt={alt}
                     loading="lazy"
-                    onError={() => setHasError(true)}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    onError={handleError}
+                    className={cn(
+                        "h-full w-full object-cover object-center",
+                        imgClassName
+                    )}
                 />
             )}
         </div>

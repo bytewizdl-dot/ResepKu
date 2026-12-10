@@ -55,7 +55,7 @@ function LoginFormContent() {
 
     return (
         <div className="container mx-auto max-w-md px-4 py-12">
-            <div className="border-2 border-foreground bg-white p-6 shadow-[6px_6px_0_0_hsl(var(--ink))] sm:p-8">
+            <div className="rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-sm shadow-[6px_6px_0_0_hsl(var(--ink))] sm:p-8">
                 <p className="bb-eyebrow">Akun Resepku</p>
                 <h1 className="bb-heading mt-1 text-3xl">
                     <span className="bb-underline">Masuk</span>
@@ -88,7 +88,7 @@ function LoginFormContent() {
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             placeholder="nama@email.com"
-                            className="border-2 border-foreground"
+                            className="rounded-xl border border-[#DCD6CA]"
                         />
                         {errors.email && (
                             <p className="text-xs font-semibold text-destructive">
@@ -107,7 +107,7 @@ function LoginFormContent() {
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="••••••••"
-                            className="border-2 border-foreground"
+                            className="rounded-xl border border-[#DCD6CA]"
                         />
                         {errors.password && (
                             <p className="text-xs font-semibold text-destructive">
@@ -119,7 +119,7 @@ function LoginFormContent() {
                     <Button
                         type="submit"
                         disabled={submitting}
-                        className="w-full border-2 border-foreground bg-primary font-display text-sm font-black uppercase text-foreground shadow-[3px_3px_0_0_hsl(var(--ink))] hover:bg-primary/90"
+                        className="w-full rounded-xl border border-[#DCD6CA] bg-primary font-display text-sm font-black uppercase text-foreground shadow-[3px_3px_0_0_hsl(var(--ink))] hover:bg-primary/90"
                     >
                         {submitting ? "Memproses..." : "Masuk"}
                     </Button>
@@ -136,7 +136,7 @@ function LoginFormContent() {
                             variant="outline"
                             size="sm"
                             onClick={() => fillDemo("sari@resepku.id")}
-                            className="flex-1 border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                            className="flex-1 rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                         >
                             Demo Member
                         </Button>
@@ -145,7 +145,7 @@ function LoginFormContent() {
                             variant="outline"
                             size="sm"
                             onClick={() => fillDemo("admin@resepku.id")}
-                            className="flex-1 border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                            className="flex-1 rounded-xl border border-[#DCD6CA] font-display text-xs font-extrabold uppercase"
                         >
                             Demo Admin
                         </Button>

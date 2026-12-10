@@ -598,8 +598,9 @@ export async function createReview(recipeId: string, input: ReviewInput): Promis
         () => {
             const reviews = readStore<Review[]>(STORAGE_KEYS.reviews, MOCK_REVIEWS);
             const current = getCurrentDemoUser() ?? MOCK_USERS[0];
-            const created: Review = {
-                id: `rev-${Date.now()}`,
+            const existing = reviews.find((r) => r.recipe_id === recipeId && r.user_id === current.id);
+            const saved: Review = {
+                id: existing?.id ?? `rev-${Date.now()}`,
                 recipe_id: recipeId,
                 user_id: current.id,
                 user_name: current.name,
@@ -607,7 +608,7 @@ export async function createReview(recipeId: string, input: ReviewInput): Promis
                 comment: input.comment.trim(),
                 created_at: new Date().toISOString(),
             };
-            const nextReviews = [created, ...reviews];
+            const nextReviews = [saved, ...reviews.filter((r) => !(r.recipe_id === recipeId && r.user_id === current.id))];
             writeStore(STORAGE_KEYS.reviews, nextReviews);
             const recipeReviews = nextReviews.filter((r) => r.recipe_id === recipeId);
             const avg = recipeReviews.reduce((sum, r) => sum + r.rating, 0) / recipeReviews.length;
@@ -615,7 +616,30 @@ export async function createReview(recipeId: string, input: ReviewInput): Promis
             writeStore(STORAGE_KEYS.recipes, recipes.map((r) =>
                 r.id === recipeId ? { ...r, avg_rating: Number(avg.toFixed(1)), review_count: recipeReviews.length } : r
             ));
-            return created;
+            return saved;
+        }
+    );
+}
+
+export async function deleteReview(reviewId: string, recipeId?: string): Promise<void> {
+    return withFallback(
+        async () => { await requestJson(`/reviews/${reviewId}`, { method: "DELETE" }); },
+        () => {
+            const reviews = readStore<Review[]>(STORAGE_KEYS.reviews, MOCK_REVIEWS);
+            const target = reviews.find((r) => r.id === reviewId);
+            const targetRecipeId = recipeId ?? target?.recipe_id;
+            const nextReviews = reviews.filter((r) => r.id !== reviewId);
+            writeStore(STORAGE_KEYS.reviews, nextReviews);
+            if (targetRecipeId) {
+                const recipeReviews = nextReviews.filter((r) => r.recipe_id === targetRecipeId);
+                const avg = recipeReviews.length > 0
+                    ? Number((recipeReviews.reduce((sum, r) => sum + r.rating, 0) / recipeReviews.length).toFixed(1))
+                    : 0;
+                const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+                writeStore(STORAGE_KEYS.recipes, recipes.map((r) =>
+                    r.id === targetRecipeId ? { ...r, avg_rating: avg, review_count: recipeReviews.length } : r
+                ));
+            }
         }
     );
 }
@@ -653,7 +677,30 @@ export async function getReports(): Promise<Report[]> {
             const res = await requestJson<ApiResponse<Report[]>>("/admin/reports");
             return res.data;
         },
-        () => readStore<Report[]>(STORAGE_KEYS.reports, MOCK_REPORTS)
+        () => {
+            const reports = readStore<Report[]>(STORAGE_KEYS.reports, MOCK_REPORTS);
+            const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+            const reviews = readStore<Review[]>(STORAGE_KEYS.reviews, MOCK_REVIEWS);
+            return reports.map((rep) => {
+                if (rep.target_type === "recipe") {
+                    const rec = recipes.find((r) => r.id === rep.target_id);
+                    return {
+                        ...rep,
+                        recipe_id: rec?.id ?? rep.target_id,
+                        recipe_title: rec?.title,
+                        target_text: rec?.description,
+                    };
+                }
+                const rv = reviews.find((v) => v.id === rep.target_id);
+                const rec = rv ? recipes.find((r) => r.id === rv.recipe_id) : undefined;
+                return {
+                    ...rep,
+                    recipe_id: rv?.recipe_id,
+                    recipe_title: rec?.title,
+                    target_text: rv?.comment,
+                };
+            });
+        }
     );
 }
 
@@ -720,6 +767,61 @@ export async function updateUserRole(userId: string, role: Role): Promise<User> 
             writeStore(STORAGE_KEYS.users, next);
             if (!updated) throw new Error("Pengguna tidak ditemukan");
             return updated;
+        }
+    );
+}
+
+export async function setUserBlocked(userId: string, blocked: boolean): Promise<User> {
+    return withFallback(
+        async () => {
+            const res = await requestJson<ApiResponse<User>>(`/admin/users/${userId}/block`, { method: "PATCH", body: JSON.stringify({ blocked }) });
+            return res.data;
+        },
+        () => {
+            const users = readStore<User[]>(STORAGE_KEYS.users, MOCK_USERS);
+            let updated: User | null = null;
+            const next = users.map((u) => {
+                if (u.id !== userId) return u;
+                updated = { ...u, is_blocked: blocked };
+                return updated;
+            });
+            writeStore(STORAGE_KEYS.users, next);
+            if (!updated) throw new Error("Pengguna tidak ditemukan");
+            return updated;
+        }
+    );
+}
+
+export async function getAdminRecipes(query: RecipeQuery = {}): Promise<{ items: Recipe[]; meta: PaginationMeta }> {
+    return withFallback(
+        async () => {
+            const params = new URLSearchParams();
+            if (query.q) params.set("q", query.q);
+            if (query.page) params.set("page", String(query.page));
+            if (query.limit) params.set("limit", String(query.limit));
+            const res = await requestJson<ApiResponse<Recipe[]>>(`/admin/recipes?${params.toString()}`);
+            return {
+                items: res.data,
+                meta: res.meta ?? { page: 1, limit: res.data.length, total: res.data.length },
+            };
+        },
+        () => {
+            const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+            const q = query.q?.trim().toLowerCase() ?? "";
+            const filtered = q
+                ? recipes.filter((r) =>
+                    r.title.toLowerCase().includes(q) ||
+                    r.description.toLowerCase().includes(q) ||
+                    r.author_name.toLowerCase().includes(q)
+                )
+                : recipes;
+            const page = query.page ?? 1;
+            const limit = query.limit ?? 20;
+            const start = (page - 1) * limit;
+            return {
+                items: filtered.slice(start, start + limit),
+                meta: { page, limit, total: filtered.length },
+            };
         }
     );
 }

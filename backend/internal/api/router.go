@@ -58,6 +58,8 @@ func NewRouter(coord *syncs.Coordinator, frontendOrigin string, isProd bool) htt
 		})
 		v1.Get("/admin/users", s.handleListUsers)
 		v1.Patch("/admin/users/{id}/role", s.handleUpdateUserRole)
+		v1.Patch("/admin/users/{id}/block", s.handleSetUserBlocked)
+		v1.Get("/admin/recipes", s.handleAdminListRecipes)
 
 		// Categories (4)
 		v1.Get("/categories", s.handleListCategories)

@@ -4,33 +4,33 @@
 
 @layer base {
     :root {
-        --background: 0 0% 100%;
-        --foreground: 0 0% 11%;
+        --background: 40 33% 97%;
+        --foreground: 240 6% 10%;
         --card: 0 0% 100%;
-        --card-foreground: 0 0% 11%;
+        --card-foreground: 240 6% 10%;
+        /* RESEPKU warm amber/yellow */
         --popover: 0 0% 100%;
-        --popover-foreground: 0 0% 11%;
-        /* Budget Bytes golden yellow */
-        --primary: 44 100% 58%;
-        --primary-foreground: 0 0% 9%;
-        --secondary: 0 0% 92%;
-        --secondary-foreground: 0 0% 11%;
-        --muted: 0 0% 96%;
-        --muted-foreground: 0 0% 34%;
+        --popover-foreground: 240 6% 10%;
+        --primary: 45 93% 53%;
+        --primary-foreground: 240 6% 10%;
+        --secondary: 38 22% 93%;
+        --secondary-foreground: 240 6% 10%;
+        --muted: 40 25% 95%;
+        --muted-foreground: 30 6% 40%;
         --accent: 45 100% 94%;
-        --accent-foreground: 0 0% 11%;
-        --destructive: 0 70% 42%;
+        --accent-foreground: 240 6% 10%;
+        --destructive: 0 72% 48%;
         --destructive-foreground: 0 0% 100%;
-        --border: 0 0% 88%;
-        --input: 0 0% 72%;
-        --ring: 0 0% 11%;
-        --radius: 0.125rem;
-        --ink: 0 0% 11%;
-        --chart-1: 44 100% 58%;
-        --chart-2: 0 0% 11%;
-        --chart-3: 0 0% 60%;
-        --chart-4: 30 90% 55%;
-        --chart-5: 0 0% 85%;
+        --border: 39 24% 88%;
+        --input: 38 19% 83%;
+        --ring: 45 93% 53%;
+        --radius: 0.75rem;
+        --ink: 240 6% 10%;
+        --chart-1: 45 93% 53%;
+        --chart-2: 240 6% 10%;
+        --chart-3: 30 6% 55%;
+        --chart-4: 36 92% 50%;
+        --chart-5: 39 24% 88%;
     }
 }
 
@@ -81,11 +81,11 @@
 
     /* White title tag sitting on top of a photo */
     .bb-tag {
-        @apply inline-block bg-white px-3 py-1.5 font-display font-extrabold uppercase leading-tight text-foreground;
+        @apply inline-block rounded-xl bg-white/95 px-3 py-1.5 font-display font-extrabold uppercase leading-tight text-foreground shadow-sm backdrop-blur-sm;
     }
 
     .bb-subtag {
-        @apply inline-block bg-white px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-foreground;
+        @apply inline-block rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-foreground shadow-sm backdrop-blur-sm;
     }
 
     .bb-eyebrow {

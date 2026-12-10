@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/resepku/backend/internal/api"
@@ -25,6 +26,8 @@ import (
 )
 
 func main() {
+	shared.LoadEnvFile("../.env.local")
+	shared.LoadEnvFile(".env.local")
 	shared.LoadEnvFile(".env")
 
 	dbURL := os.Getenv("DATABASE_URL")
@@ -45,7 +48,12 @@ func main() {
 	isProd := os.Getenv("APP_ENV") == "production"
 
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dbURL)
+	poolCfg, err := pgxpool.ParseConfig(dbURL)
+	if err != nil {
+		log.Fatalf("gagal parse config database: %v", err)
+	}
+	poolCfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		log.Fatalf("gagal koneksi database: %v", err)
 	}

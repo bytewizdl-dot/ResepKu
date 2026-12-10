@@ -44,6 +44,16 @@ func (m *mockReviewStore) GetReviewByID(_ context.Context, id uuid.UUID) (db.Rev
 }
 
 func (m *mockReviewStore) CreateReview(_ context.Context, arg db.CreateReviewParams) (db.Review, error) {
+	for id, existing := range m.items {
+		if existing.UserID == arg.UserID && existing.RecipeID == arg.RecipeID {
+			existing.Rating = arg.Rating
+			existing.Comment = arg.Comment
+			existing.Status = "visible"
+			existing.CreatedAt = time.Now()
+			m.items[id] = existing
+			return existing, nil
+		}
+	}
 	r := db.Review{
 		ID:        arg.ID,
 		RecipeID:  arg.RecipeID,
@@ -135,7 +145,7 @@ func TestReviewService(t *testing.T) {
 	t.Run("SetReviewStatus/effects_excludes_hidden_from_public_list_and_stats", func(t *testing.T) {
 		svc := review.NewService(newMockReviewStore())
 		r1, _ := svc.AddReview(ctx, recipeID, userID, 5, "Enak banget!")
-		_, _ = svc.AddReview(ctx, recipeID, userID, 3, "Lumayan enak.")
+		_, _ = svc.AddReview(ctx, recipeID, uuid.New(), 3, "Lumayan enak.")
 
 		_, _ = svc.SetReviewStatus(ctx, r1.ID, review.StatusHidden)
 		visible, _ := svc.ListRecipeReviews(ctx, recipeID, false)
@@ -174,6 +184,29 @@ func TestReviewService(t *testing.T) {
 		svc := review.NewService(newMockReviewStore())
 		if _, err := svc.GetReview(ctx, uuid.New()); err != shared.ErrNotFound {
 			t.Fatalf("expected ErrNotFound, got %v", err)
+		}
+	})
+
+	t.Run("AddReview/upserts_existing_review_for_same_user_and_recipe", func(t *testing.T) {
+		svc := review.NewService(newMockReviewStore())
+		first, err := svc.AddReview(ctx, recipeID, userID, 2, "Kurang asin")
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		second, err := svc.AddReview(ctx, recipeID, userID, 5, "Ternyata mantap setelah ditambah garam")
+		if err != nil {
+			t.Fatalf("unexpected err: %v", err)
+		}
+		if first.ID != second.ID {
+			t.Fatalf("expected upsert to keep same ID %s, got %s", first.ID, second.ID)
+		}
+		list, _ := svc.ListRecipeReviews(ctx, recipeID, true)
+		if len(list) != 1 || list[0].Rating != 5 {
+			t.Fatalf("expected 1 upserted review with rating 5, got %+v", list)
+		}
+		stats, _ := svc.GetRecipeRatingStats(ctx, recipeID)
+		if stats.ReviewCount != 1 || stats.AvgRating != 5 {
+			t.Fatalf("expected count=1 avg=5, got %+v", stats)
 		}
 	})
 }

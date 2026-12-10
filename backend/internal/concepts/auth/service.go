@@ -25,10 +25,11 @@ const (
 )
 
 type User struct {
-	ID    uuid.UUID `json:"id"`
-	Name  string    `json:"name"`
-	Email string    `json:"email"`
-	Role  Role      `json:"role"`
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	Email     string    `json:"email"`
+	Role      Role      `json:"role"`
+	IsBlocked bool      `json:"is_blocked"`
 }
 
 type AuthResult struct {
@@ -42,9 +43,11 @@ type Store interface {
 	GetUserByID(ctx context.Context, id uuid.UUID) (db.User, error)
 	ListUsers(ctx context.Context) ([]db.ListUsersRow, error)
 	UpdateUserRole(ctx context.Context, arg db.UpdateUserRoleParams) (db.UpdateUserRoleRow, error)
+	SetUserBlocked(ctx context.Context, arg db.SetUserBlockedParams) (db.SetUserBlockedRow, error)
 	CreateSession(ctx context.Context, arg db.CreateSessionParams) (db.Session, error)
 	GetSessionUser(ctx context.Context, token string) (db.GetSessionUserRow, error)
 	DeleteSession(ctx context.Context, token string) error
+	DeleteSessionsByUser(ctx context.Context, userID uuid.UUID) error
 }
 
 type Service struct {
@@ -133,6 +136,10 @@ func (s *Service) Login(ctx context.Context, email, password string) (AuthResult
 		return AuthResult{}, shared.ErrUnauthorized
 	}
 
+	if u.IsBlocked {
+		return AuthResult{}, shared.ErrForbidden
+	}
+
 	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
 		return AuthResult{}, shared.ErrUnauthorized
 	}
@@ -177,14 +184,15 @@ func (s *Service) ValidateSession(ctx context.Context, token string) (User, erro
 	if err != nil {
 		return User{}, shared.ErrUnauthorized
 	}
-	if row.ExpiresAt.Before(time.Now()) {
+	if row.IsBlocked || row.ExpiresAt.Before(time.Now()) {
 		return User{}, shared.ErrUnauthorized
 	}
 	return User{
-		ID:    row.ID,
-		Name:  row.Name,
-		Email: row.Email,
-		Role:  Role(row.Role),
+		ID:        row.ID,
+		Name:      row.Name,
+		Email:     row.Email,
+		Role:      Role(row.Role),
+		IsBlocked: row.IsBlocked,
 	}, nil
 }
 
@@ -195,10 +203,11 @@ func (s *Service) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		return User{}, shared.ErrNotFound
 	}
 	return User{
-		ID:    u.ID,
-		Name:  u.Name,
-		Email: u.Email,
-		Role:  Role(u.Role),
+		ID:        u.ID,
+		Name:      u.Name,
+		Email:     u.Email,
+		Role:      Role(u.Role),
+		IsBlocked: u.IsBlocked,
 	}, nil
 }
 
@@ -211,10 +220,11 @@ func (s *Service) ListUsers(ctx context.Context) ([]User, error) {
 	out := make([]User, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, User{
-			ID:    r.ID,
-			Name:  r.Name,
-			Email: r.Email,
-			Role:  Role(r.Role),
+			ID:        r.ID,
+			Name:      r.Name,
+			Email:     r.Email,
+			Role:      Role(r.Role),
+			IsBlocked: r.IsBlocked,
 		})
 	}
 	return out, nil
@@ -234,9 +244,31 @@ func (s *Service) UpdateUserRole(ctx context.Context, userID uuid.UUID, role Rol
 		return User{}, shared.ErrNotFound
 	}
 	return User{
-		ID:    row.ID,
-		Name:  row.Name,
-		Email: row.Email,
-		Role:  Role(row.Role),
+		ID:        row.ID,
+		Name:      row.Name,
+		Email:     row.Email,
+		Role:      Role(row.Role),
+		IsBlocked: row.IsBlocked,
+	}, nil
+}
+
+// SetUserBlocked blocks or unblocks a user account and revokes active sessions when blocked.
+func (s *Service) SetUserBlocked(ctx context.Context, userID uuid.UUID, blocked bool) (User, error) {
+	row, err := s.store.SetUserBlocked(ctx, db.SetUserBlockedParams{
+		ID:        userID,
+		IsBlocked: blocked,
+	})
+	if err != nil {
+		return User{}, shared.ErrNotFound
+	}
+	if blocked {
+		_ = s.store.DeleteSessionsByUser(ctx, userID)
+	}
+	return User{
+		ID:        row.ID,
+		Name:      row.Name,
+		Email:     row.Email,
+		Role:      Role(row.Role),
+		IsBlocked: row.IsBlocked,
 	}, nil
 }

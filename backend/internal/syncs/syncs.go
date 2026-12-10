@@ -43,6 +43,19 @@ type EnrichedReview struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type EnrichedReport struct {
+	ID          uuid.UUID             `json:"id"`
+	ReporterID  uuid.UUID             `json:"reporter_id"`
+	TargetID    uuid.UUID             `json:"target_id"`
+	TargetType  moderation.TargetType `json:"target_type"`
+	Reason      string                `json:"reason"`
+	Status      moderation.ReportStatus `json:"status"`
+	CreatedAt   time.Time             `json:"created_at"`
+	RecipeID    *uuid.UUID            `json:"recipe_id,omitempty"`
+	RecipeTitle string                `json:"recipe_title,omitempty"`
+	TargetText  string                `json:"target_text,omitempty"`
+}
+
 type Coordinator struct {
 	Auth       *auth.Service
 	Category   *category.Service
@@ -123,6 +136,22 @@ func (c *Coordinator) enrichRecipe(ctx context.Context, r recipe.Recipe) Enriche
 
 func (c *Coordinator) SearchRecipes(ctx context.Context, q recipe.SearchQuery) ([]EnrichedRecipe, int64, error) {
 	q.IncludeHidden = false
+	recs, total, err := c.Recipe.SearchRecipes(ctx, q)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]EnrichedRecipe, 0, len(recs))
+	for _, r := range recs {
+		out = append(out, c.enrichRecipe(ctx, r))
+	}
+	return out, total, nil
+}
+
+func (c *Coordinator) ListAllRecipesForAdmin(ctx context.Context, admin *auth.User, q recipe.SearchQuery) ([]EnrichedRecipe, int64, error) {
+	if err := requireAdmin(admin); err != nil {
+		return nil, 0, err
+	}
+	q.IncludeHidden = true
 	recs, total, err := c.Recipe.SearchRecipes(ctx, q)
 	if err != nil {
 		return nil, 0, err
@@ -356,11 +385,46 @@ func (c *Coordinator) SubmitReport(ctx context.Context, user *auth.User, targetI
 	return c.Moderation.SubmitReport(ctx, user.ID, targetID, targetType, reason)
 }
 
-func (c *Coordinator) ListReports(ctx context.Context, admin *auth.User) ([]moderation.Report, error) {
+func (c *Coordinator) ListReports(ctx context.Context, admin *auth.User) ([]EnrichedReport, error) {
 	if err := requireAdmin(admin); err != nil {
 		return nil, err
 	}
-	return c.Moderation.ListReports(ctx)
+	reps, err := c.Moderation.ListReports(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]EnrichedReport, 0, len(reps))
+	for _, rep := range reps {
+		item := EnrichedReport{
+			ID:         rep.ID,
+			ReporterID: rep.ReporterID,
+			TargetID:   rep.TargetID,
+			TargetType: rep.TargetType,
+			Reason:     rep.Reason,
+			Status:     rep.Status,
+			CreatedAt:  rep.CreatedAt,
+		}
+		switch rep.TargetType {
+		case moderation.TargetRecipe:
+			if rec, err := c.Recipe.GetRecipe(ctx, rep.TargetID); err == nil {
+				rid := rec.ID
+				item.RecipeID = &rid
+				item.RecipeTitle = rec.Title
+				item.TargetText = rec.Description
+			}
+		case moderation.TargetReview:
+			if rv, err := c.Review.GetReview(ctx, rep.TargetID); err == nil {
+				rid := rv.RecipeID
+				item.RecipeID = &rid
+				item.TargetText = rv.Comment
+				if rec, err := c.Recipe.GetRecipe(ctx, rv.RecipeID); err == nil {
+					item.RecipeTitle = rec.Title
+				}
+			}
+		}
+		out = append(out, item)
+	}
+	return out, nil
 }
 
 func (c *Coordinator) ResolveReport(ctx context.Context, admin *auth.User, reportID uuid.UUID, action moderation.Action) (moderation.Report, error) {
@@ -415,4 +479,14 @@ func (c *Coordinator) UpdateUserRole(ctx context.Context, admin *auth.User, targ
 		return auth.User{}, err
 	}
 	return c.Auth.UpdateUserRole(ctx, targetUserID, role)
+}
+
+func (c *Coordinator) SetUserBlocked(ctx context.Context, admin *auth.User, targetUserID uuid.UUID, blocked bool) (auth.User, error) {
+	if err := requireAdmin(admin); err != nil {
+		return auth.User{}, err
+	}
+	if admin.ID == targetUserID {
+		return auth.User{}, shared.ErrValidation
+	}
+	return c.Auth.SetUserBlocked(ctx, targetUserID, blocked)
 }

@@ -95,10 +95,30 @@ func (m *memStore) GetSessionUser(_ context.Context, token string) (db.GetSessio
 		return db.GetSessionUserRow{}, pgx.ErrNoRows
 	}
 	u := m.users[s.UserID]
-	return db.GetSessionUserRow{ID: u.ID, Name: u.Name, Email: u.Email, Role: u.Role, ExpiresAt: s.ExpiresAt}, nil
+	if u.IsBlocked {
+		return db.GetSessionUserRow{}, pgx.ErrNoRows
+	}
+	return db.GetSessionUserRow{ID: u.ID, Name: u.Name, Email: u.Email, Role: u.Role, IsBlocked: u.IsBlocked, ExpiresAt: s.ExpiresAt}, nil
 }
 func (m *memStore) DeleteSession(_ context.Context, token string) error {
 	delete(m.sessions, token)
+	return nil
+}
+func (m *memStore) SetUserBlocked(_ context.Context, arg db.SetUserBlockedParams) (db.SetUserBlockedRow, error) {
+	u, ok := m.users[arg.ID]
+	if !ok {
+		return db.SetUserBlockedRow{}, pgx.ErrNoRows
+	}
+	u.IsBlocked = arg.IsBlocked
+	m.users[arg.ID] = u
+	return db.SetUserBlockedRow{ID: u.ID, Name: u.Name, Email: u.Email, Role: u.Role, IsBlocked: u.IsBlocked, CreatedAt: u.CreatedAt}, nil
+}
+func (m *memStore) DeleteSessionsByUser(_ context.Context, userID uuid.UUID) error {
+	for tok, s := range m.sessions {
+		if s.UserID == userID {
+			delete(m.sessions, tok)
+		}
+	}
 	return nil
 }
 func (m *memStore) ListCategories(_ context.Context) ([]db.Category, error) {

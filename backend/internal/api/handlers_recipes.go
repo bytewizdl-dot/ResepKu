@@ -148,6 +148,36 @@ func (s *Server) handleSearchRecipes(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleAdminListRecipes(w http.ResponseWriter, r *http.Request) {
+	u := userFromContext(r.Context())
+	qp := r.URL.Query()
+	query := recipe.SearchQuery{
+		Q:     qp.Get("q"),
+		Page:  1,
+		Limit: 20,
+	}
+	if pageStr := qp.Get("page"); pageStr != "" {
+		if p, err := strconv.Atoi(pageStr); err == nil && p > 0 {
+			query.Page = p
+		}
+	}
+	if limitStr := qp.Get("limit"); limitStr != "" {
+		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
+			query.Limit = l
+		}
+	}
+	recs, total, err := s.coord.ListAllRecipesForAdmin(r.Context(), u, query)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSONMeta(w, http.StatusOK, recs, PaginationMeta{
+		Page:  query.Page,
+		Limit: query.Limit,
+		Total: total,
+	})
+}
+
 func (s *Server) handleGetRecipe(w http.ResponseWriter, r *http.Request) {
 	u := userFromContext(r.Context())
 	id, err := uuid.Parse(chi.URLParam(r, "id"))

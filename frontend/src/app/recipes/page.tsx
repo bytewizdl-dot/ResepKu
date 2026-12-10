@@ -123,7 +123,7 @@ function RecipesExplorerContent() {
     return (
         <div className="container mx-auto px-4 py-10">
             {/* Header */}
-            <div className="border-b-2 border-foreground pb-6">
+            <div className="border-b border-[#E7E2D8] pb-6">
                 <p className="bb-eyebrow">Katalog Resep Anak Kos</p>
                 <h1 className="bb-heading mt-1 text-3xl sm:text-4xl">
                     <span className="bb-underline">Jelajah &amp; Pencarian</span>
@@ -134,25 +134,25 @@ function RecipesExplorerContent() {
             </div>
 
             {/* Filters Bar */}
-            <div className="mt-6 space-y-4 border-2 border-foreground bg-muted/40 p-4 sm:p-5">
+            <div className="mt-6 space-y-4 rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-sm">
                 <form
                     onSubmit={handleSearchSubmit}
                     className="flex flex-col gap-3 sm:flex-row"
                 >
                     <div className="relative flex-1">
-                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
                             type="search"
                             value={keyword}
                             onChange={(e) => setKeyword(e.target.value)}
                             placeholder="Cari judul resep atau bahan (misal: tempe, telur)..."
                             aria-label="Kata kunci resep"
-                            className="h-11 border-2 border-foreground bg-white pl-9"
+                            className="h-11 rounded-xl border-[#DCD6CA] pl-10"
                         />
                     </div>
                     <Button
                         type="submit"
-                        className="h-11 border-2 border-foreground bg-primary px-6 font-display text-xs font-extrabold uppercase tracking-wide text-foreground hover:bg-primary/90"
+                        className="h-11 rounded-xl bg-primary px-6 font-display text-xs font-extrabold uppercase tracking-wide text-foreground shadow-xs hover:bg-primary/90"
                     >
                         Terapkan
                     </Button>
@@ -167,10 +167,10 @@ function RecipesExplorerContent() {
                         <button
                             type="button"
                             onClick={() => handleCategoryChange("")}
-                            className={`border-2 border-foreground px-3 py-1 font-display text-xs font-extrabold uppercase transition-colors ${
+                            className={`rounded-full border px-3.5 py-1.5 font-display text-xs font-extrabold uppercase transition-colors ${
                                 category === ""
-                                    ? "bg-foreground text-white"
-                                    : "bg-white text-foreground hover:bg-accent"
+                                    ? "border-foreground bg-foreground text-white"
+                                    : "border-[#E7E2D8] bg-[#FAF8F5] text-foreground hover:border-amber-300 hover:bg-amber-50"
                             }`}
                         >
                             Semua
@@ -180,10 +180,10 @@ function RecipesExplorerContent() {
                                 key={cat.id}
                                 type="button"
                                 onClick={() => handleCategoryChange(cat.id)}
-                                className={`border-2 border-foreground px-3 py-1 font-display text-xs font-extrabold uppercase transition-colors ${
+                                className={`rounded-full border px-3.5 py-1.5 font-display text-xs font-extrabold uppercase transition-colors ${
                                     category === cat.id
-                                        ? "bg-primary text-foreground"
-                                        : "bg-white text-foreground hover:bg-accent"
+                                        ? "border-amber-400 bg-primary text-foreground shadow-xs"
+                                        : "border-[#E7E2D8] bg-[#FAF8F5] text-foreground hover:border-amber-300 hover:bg-amber-50"
                                 }`}
                             >
                                 {cat.name}
@@ -202,10 +202,10 @@ function RecipesExplorerContent() {
                                 key={tf.label}
                                 type="button"
                                 onClick={() => handleTimeChange(tf.value)}
-                                className={`border-2 border-foreground px-3 py-1 font-display text-xs font-extrabold uppercase transition-colors ${
+                                className={`rounded-full border px-3.5 py-1.5 font-display text-xs font-extrabold uppercase transition-colors ${
                                     maxTime === tf.value
-                                        ? "bg-foreground text-white"
-                                        : "bg-white text-foreground hover:bg-accent"
+                                        ? "border-foreground bg-foreground text-white"
+                                        : "border-[#E7E2D8] bg-[#FAF8F5] text-foreground hover:border-amber-300 hover:bg-amber-50"
                                 }`}
                             >
                                 {tf.label}

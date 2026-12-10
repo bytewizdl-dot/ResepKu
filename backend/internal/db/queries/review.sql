@@ -14,6 +14,11 @@ LIMIT 1;
 -- name: CreateReview :one
 INSERT INTO reviews (id, recipe_id, user_id, rating, comment, status)
 VALUES ($1, $2, $3, $4, $5, 'visible')
+ON CONFLICT (user_id, recipe_id) DO UPDATE
+SET rating = EXCLUDED.rating,
+    comment = EXCLUDED.comment,
+    status = 'visible',
+    created_at = NOW()
 RETURNING id, recipe_id, user_id, rating, comment, status, created_at;
 
 -- name: DeleteReview :exec

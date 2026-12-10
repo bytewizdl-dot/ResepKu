@@ -10,41 +10,42 @@ interface RecipeCardProps {
 
 export function RecipeCard({ recipe }: RecipeCardProps) {
     return (
-        <article className="group flex flex-col border-2 border-foreground bg-white transition-transform hover:-translate-y-0.5 hover:shadow-[4px_4px_0_0_hsl(var(--ink))]">
+        <article className="group flex flex-col overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:shadow-md">
             <Link
                 href={`/recipes/${recipe.id}`}
-                className="relative block overflow-hidden border-b-2 border-foreground"
+                className="relative block overflow-hidden border-b border-[#E7E2D8]"
             >
                 <RecipeImage
                     src={recipe.image_url}
                     alt={recipe.title}
                     categoryName={recipe.category_name}
+                    imgClassName="transition-transform duration-300 group-hover:scale-105"
                 />
-                <span className="bb-subtag absolute left-3 top-3 border border-foreground">
+                <span className="bb-subtag absolute left-3 top-3 border border-[#E7E2D8]">
                     {recipe.category_name}
                 </span>
             </Link>
 
-            <div className="flex flex-1 flex-col justify-between p-4">
+            <div className="flex flex-1 flex-col justify-between p-5">
                 <div>
                     <Link href={`/recipes/${recipe.id}`}>
-                        <h3 className="font-display text-lg font-black uppercase leading-snug tracking-tight text-foreground group-hover:underline decoration-primary decoration-[3px] underline-offset-4">
+                        <h3 className="font-display text-lg font-extrabold leading-snug tracking-tight text-foreground transition-colors group-hover:text-amber-700">
                             {recipe.title}
                         </h3>
                     </Link>
-                    <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">
+                    <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
                         {recipe.description}
                     </p>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs font-semibold text-foreground">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E7E2D8]/80 pt-3.5 text-xs font-semibold text-muted-foreground">
                     <div className="flex items-center gap-3">
-                        <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span className="inline-flex items-center gap-1 text-foreground/80">
+                            <Clock className="h-3.5 w-3.5 text-amber-600" />
                             {recipe.cook_time_minutes} mnt
                         </span>
-                        <span className="inline-flex items-center gap-1">
-                            <Users className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span className="inline-flex items-center gap-1 text-foreground/80">
+                            <Users className="h-3.5 w-3.5 text-amber-600" />
                             {recipe.servings} porsi
                         </span>
                     </div>
