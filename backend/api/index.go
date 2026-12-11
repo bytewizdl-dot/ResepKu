@@ -70,8 +70,13 @@ func Handler(w http.ResponseWriter, r *http.Request) {
 	if origPath := r.URL.Query().Get("__vercel_path"); origPath != "" {
 		q := r.URL.Query()
 		q.Del("__vercel_path")
+		if origPath[0] != '/' {
+			origPath = "/" + origPath
+		}
 		r.URL.Path = origPath
+		r.URL.RawPath = ""
 		r.URL.RawQuery = q.Encode()
+		r.RequestURI = r.URL.RequestURI()
 	}
 	router.ServeHTTP(w, r)
 }

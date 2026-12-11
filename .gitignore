@@ -6,7 +6,7 @@ frontend/tsconfig.tsbuildinfo
 frontend/test-results/
 frontend/playwright-report/
 
-# Env secrets
+# Env secrets   
 backend/.env
 frontend/.env.local
 .env
