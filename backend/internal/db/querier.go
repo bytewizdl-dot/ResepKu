@@ -57,6 +57,7 @@ type Querier interface {
 	RemoveAllFavoritesForRecipe(ctx context.Context, recipeID uuid.UUID) error
 	RemoveAllReviewsForRecipe(ctx context.Context, recipeID uuid.UUID) error
 	RemoveFavorite(ctx context.Context, arg RemoveFavoriteParams) error
+	ResolvePendingReportsByTarget(ctx context.Context, arg ResolvePendingReportsByTargetParams) error
 	SetRecipeModeration(ctx context.Context, arg SetRecipeModerationParams) (Recipe, error)
 	SetRecipeVisibility(ctx context.Context, arg SetRecipeVisibilityParams) (Recipe, error)
 	SetReviewStatus(ctx context.Context, arg SetReviewStatusParams) (Review, error)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/resepku/backend/internal/concepts/auth"
 	"github.com/resepku/backend/internal/concepts/category"
@@ -393,6 +394,11 @@ func (m *memStore) GetRecipeRatingStats(_ context.Context, recipeID uuid.UUID) (
 	return db.GetRecipeRatingStatsRow{AvgRating: float64(sum) / float64(count), ReviewCount: int32(count)}, nil
 }
 func (m *memStore) CreateReport(_ context.Context, arg db.CreateReportParams) (db.Report, error) {
+	for _, existing := range m.reports {
+		if existing.ReporterID == arg.ReporterID && existing.TargetType == arg.TargetType && existing.TargetID == arg.TargetID && existing.Status == "pending" {
+			return db.Report{}, &pgconn.PgError{Code: "23505", ConstraintName: "uq_reports_pending_user_target"}
+		}
+	}
 	r := db.Report{ID: arg.ID, ReporterID: arg.ReporterID, TargetID: arg.TargetID, TargetType: arg.TargetType, Reason: arg.Reason, Status: "pending", CreatedAt: time.Now()}
 	m.reports[r.ID] = r
 	return r, nil
@@ -419,6 +425,15 @@ func (m *memStore) UpdateReportStatus(_ context.Context, arg db.UpdateReportStat
 	r.Status = arg.Status
 	m.reports[arg.ID] = r
 	return r, nil
+}
+func (m *memStore) ResolvePendingReportsByTarget(_ context.Context, arg db.ResolvePendingReportsByTargetParams) error {
+	for id, r := range m.reports {
+		if r.TargetType == arg.TargetType && r.TargetID == arg.TargetID && r.Status == "pending" {
+			r.Status = arg.Status
+			m.reports[id] = r
+		}
+	}
+	return nil
 }
 func (m *memStore) CreateNotification(_ context.Context, arg db.CreateNotificationParams) (db.Notification, error) {
 	n := db.Notification{
@@ -740,7 +755,11 @@ func TestSyncsCoordinator(t *testing.T) {
 		if _, err := coord.SubmitReport(ctx, sari, rec.ID, moderation.TargetRecipe, "Lapor resep sendiri."); err != shared.ErrForbidden {
 			t.Fatalf("want ErrForbidden when recipe author reports own recipe")
 		}
-		repRec, _ := coord.SubmitReport(ctx, budi, rec.ID, moderation.TargetRecipe, "Takaran salah.")
+		_, _ = coord.ModerateRecipe(ctx, admin, rec.ID, "approve", "")
+		repRec, err := coord.SubmitReport(ctx, budi, rec.ID, moderation.TargetRecipe, "Takaran salah.")
+		if err != nil {
+			t.Fatalf("submit recipe report failed: %v", err)
+		}
 		if adminNotifs, _, err := coord.ListMyNotifications(ctx, admin); err != nil {
 			t.Fatalf("list admin notifs failed: %v", err)
 		} else {
@@ -849,4 +868,159 @@ func TestSyncsCoordinator(t *testing.T) {
 			t.Fatalf("expected exactly 1 recipe_approved notification, got %d", approvedNotifCount)
 		}
 	})
+}
+
+func TestSecurityAndDomainInvariants(t *testing.T) {
+	ctx := context.Background()
+	store := newMemStore()
+	authSvc := auth.NewService(store)
+	catSvc := category.NewService(store)
+	recSvc := recipe.NewService(store)
+	favSvc := favorite.NewService(store)
+	revSvc := review.NewService(store)
+	modSvc := moderation.NewService(store)
+	notifSvc := notification.NewService(store)
+	coord := syncs.NewCoordinator(authSvc, catSvc, recSvc, favSvc, revSvc, modSvc, notifSvc)
+
+	adminRes, _ := authSvc.Register(ctx, "Admin", "admin-inv@resepku.id", "Password123!")
+	_, _ = authSvc.UpdateUserRole(ctx, adminRes.User.ID, auth.RoleAdmin)
+	admin := &auth.User{ID: adminRes.User.ID, Name: "Admin", Email: adminRes.User.Email, Role: auth.RoleAdmin}
+
+	authorRes, _ := authSvc.Register(ctx, "Author", "author-inv@resepku.id", "Password123!")
+	author := &authorRes.User
+
+	otherRes, _ := authSvc.Register(ctx, "Other", "other-inv@resepku.id", "Password123!")
+	other := &otherRes.User
+
+	thirdRes, _ := authSvc.Register(ctx, "Third", "third-inv@resepku.id", "Password123!")
+	third := &thirdRes.User
+
+	cat, err := coord.CreateCategory(ctx, admin, "Sarapan", "Menu pagi")
+	if err != nil {
+		t.Fatalf("create category: %v", err)
+	}
+
+	recIn := recipe.RecipeInput{
+		Title:           "Nasi Goreng Spesial",
+		Description:     "Resep nasi goreng gurih dan cepat.",
+		CategoryID:      cat.ID,
+		Servings:        2,
+		CookTimeMinutes: 15,
+		Ingredients:     []recipe.IngredientInput{{Qty: 1, Unit: "piring", Name: "Nasi"}},
+		Steps:           []recipe.StepInput{{StepNumber: 1, Instruction: "Tumis bumbu dan nasi."}},
+	}
+	pendingRec, err := coord.CreateRecipe(ctx, author, recIn)
+	if err != nil {
+		t.Fatalf("create pending recipe: %v", err)
+	}
+
+	// Non-published (pending) recipe cannot be reported, reviewed, or favorited
+	if _, err := coord.SubmitReport(ctx, other, pendingRec.ID, moderation.TargetRecipe, "Belum terbit."); err != shared.ErrNotFound {
+		t.Fatalf("expected ErrNotFound reporting pending recipe, got %v", err)
+	}
+	if _, err := coord.AddReview(ctx, other, pendingRec.ID, 5, "Belum terbit."); err != shared.ErrNotFound {
+		t.Fatalf("expected ErrNotFound reviewing pending recipe, got %v", err)
+	}
+	if _, err := coord.ToggleFavorite(ctx, other, pendingRec.ID); err != shared.ErrNotFound {
+		t.Fatalf("expected ErrNotFound favoriting pending recipe, got %v", err)
+	}
+
+	// Category deletion is blocked when recipes reference it
+	if err := coord.DeleteCategory(ctx, admin, cat.ID); err != shared.ErrConflict {
+		t.Fatalf("expected ErrConflict deleting category in use, got %v", err)
+	}
+
+	// Publish recipe
+	pubRec, err := coord.ModerateRecipe(ctx, admin, pendingRec.ID, "approve", "")
+	if err != nil {
+		t.Fatalf("approve recipe: %v", err)
+	}
+
+	// Self-reporting and self-favoriting a published recipe return ErrForbidden
+	if _, err := coord.SubmitReport(ctx, author, pubRec.ID, moderation.TargetRecipe, "Lapor resep sendiri."); err != shared.ErrForbidden {
+		t.Fatalf("expected ErrForbidden on self-report, got %v", err)
+	}
+	if _, err := coord.ToggleFavorite(ctx, author, pubRec.ID); err != shared.ErrForbidden {
+		t.Fatalf("expected ErrForbidden on self-favorite, got %v", err)
+	}
+
+	// Duplicate pending report by same user on same target is rejected; after dismiss, reporting again succeeds
+	rep1, err := coord.SubmitReport(ctx, other, pubRec.ID, moderation.TargetRecipe, "Konten duplikat.")
+	if err != nil {
+		t.Fatalf("submit first report: %v", err)
+	}
+	if _, err := coord.SubmitReport(ctx, other, pubRec.ID, moderation.TargetRecipe, "Laporan ganda."); err != shared.ErrConflict {
+		t.Fatalf("expected ErrConflict on duplicate pending report, got %v", err)
+	}
+	if _, err := coord.ResolveReport(ctx, admin, rep1.ID, moderation.ActionDismiss); err != nil {
+		t.Fatalf("dismiss first report: %v", err)
+	}
+	// Re-resolving an already dismissed report is rejected
+	if _, err := coord.ResolveReport(ctx, admin, rep1.ID, moderation.ActionHide); err != shared.ErrConflict {
+		t.Fatalf("expected ErrConflict re-resolving dismissed report, got %v", err)
+	}
+
+	// Two users report the same recipe -> hiding via one report resolves sibling pending reports too
+	rep2, err := coord.SubmitReport(ctx, other, pubRec.ID, moderation.TargetRecipe, "Melanggar aturan lagi.")
+	if err != nil {
+		t.Fatalf("submit report after dismiss: %v", err)
+	}
+	rep3, err := coord.SubmitReport(ctx, third, pubRec.ID, moderation.TargetRecipe, "Saya juga lapor.")
+	if err != nil {
+		t.Fatalf("submit sibling report: %v", err)
+	}
+	if _, err := coord.ResolveReport(ctx, admin, rep2.ID, moderation.ActionHide); err != nil {
+		t.Fatalf("resolve hide: %v", err)
+	}
+	if gotRep3, err := modSvc.GetReport(ctx, rep3.ID); err != nil || gotRep3.Status != moderation.StatusResolvedHidden {
+		t.Fatalf("expected sibling report %s to be resolved_hidden, got %+v (%v)", rep3.ID, gotRep3, err)
+	}
+	if _, err := coord.ResolveReport(ctx, admin, rep2.ID, moderation.ActionDismiss); err != shared.ErrConflict {
+		t.Fatalf("expected ErrConflict re-resolving resolved_hidden report, got %v", err)
+	}
+
+	// Hidden recipe cannot be reported, reviewed, or favorited, and non-admin author cannot un-hide or edit it
+	if _, err := coord.SubmitReport(ctx, other, pubRec.ID, moderation.TargetRecipe, "Sudah tersembunyi."); err != shared.ErrNotFound {
+		t.Fatalf("expected ErrNotFound reporting hidden recipe, got %v", err)
+	}
+	if _, err := coord.AddReview(ctx, other, pubRec.ID, 4, "Sudah tersembunyi."); err != shared.ErrNotFound {
+		t.Fatalf("expected ErrNotFound reviewing hidden recipe, got %v", err)
+	}
+	if _, err := coord.ToggleFavorite(ctx, other, pubRec.ID); err != shared.ErrNotFound {
+		t.Fatalf("expected ErrNotFound favoriting hidden recipe, got %v", err)
+	}
+	if _, err := coord.SetRecipeVisibility(ctx, author, pubRec.ID, recipe.VisibilityPublished); err != shared.ErrForbidden {
+		t.Fatalf("expected ErrForbidden when author tries SetRecipeVisibility, got %v", err)
+	}
+	if _, err := coord.UpdateRecipe(ctx, author, pubRec.ID, recIn); err != shared.ErrForbidden {
+		t.Fatalf("expected ErrForbidden when author tries UpdateRecipe on hidden recipe, got %v", err)
+	}
+
+	// Deleting a review dismisses any pending reports targeting that review
+	_, _ = coord.SetRecipeVisibility(ctx, admin, pubRec.ID, recipe.VisibilityPublished)
+	rev, err := coord.AddReview(ctx, other, pubRec.ID, 5, "Enak sekali!")
+	if err != nil {
+		t.Fatalf("add review: %v", err)
+	}
+	revRep, err := coord.SubmitReport(ctx, third, rev.ID, moderation.TargetReview, "Ulasan spam.")
+	if err != nil {
+		t.Fatalf("report review: %v", err)
+	}
+	if err := coord.DeleteReview(ctx, other, rev.ID); err != nil {
+		t.Fatalf("delete review: %v", err)
+	}
+	if gotRevRep, err := modSvc.GetReport(ctx, revRep.ID); err != nil || gotRevRep.Status != moderation.StatusDismissed {
+		t.Fatalf("expected pending review report to be dismissed on review delete, got %+v (%v)", gotRevRep, err)
+	}
+
+	// Blocking a user immediately revokes their active session
+	if _, err := authSvc.ValidateSession(ctx, otherRes.Token); err != nil {
+		t.Fatalf("expected active session before block, got %v", err)
+	}
+	if _, err := coord.SetUserBlocked(ctx, admin, other.ID, true); err != nil {
+		t.Fatalf("block user: %v", err)
+	}
+	if _, err := authSvc.ValidateSession(ctx, otherRes.Token); err != shared.ErrUnauthorized {
+		t.Fatalf("expected ErrUnauthorized after user blocked, got %v", err)
+	}
 }

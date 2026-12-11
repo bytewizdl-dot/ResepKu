@@ -21,3 +21,10 @@ UPDATE reports
 SET status = $2
 WHERE id = $1
 RETURNING id, reporter_id, target_id, target_type, reason, status, created_at;
+
+-- name: ResolvePendingReportsByTarget :exec
+UPDATE reports
+SET status = $3
+WHERE target_type = $1
+  AND target_id = $2
+  AND status = 'pending';

@@ -117,5 +117,17 @@ func EnsureSchema(ctx context.Context, pool *pgxpool.Pool, migrationPath string)
 		}
 	}
 
+	var hasPendingReportUniqueIdx bool
+	if err := pool.QueryRow(ctx, `
+		SELECT to_regclass('public.uq_reports_pending_user_target') IS NOT NULL
+	`).Scan(&hasPendingReportUniqueIdx); err != nil {
+		return fmt.Errorf("cek index uq_reports_pending_user_target: %w", err)
+	}
+	if !hasPendingReportUniqueIdx {
+		if err := execGooseUp(ctx, pool, filepath.Join(filepath.Dir(migrationPath), "006_prevent_duplicate_open_reports.sql")); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }

@@ -304,6 +304,9 @@ func (c *Coordinator) UpdateRecipe(ctx context.Context, user *auth.User, id uuid
 	if existing.AuthorID != user.ID && user.Role != auth.RoleAdmin {
 		return EnrichedRecipe{}, shared.ErrForbidden
 	}
+	if existing.VisibilityStatus == recipe.VisibilityHidden && user.Role != auth.RoleAdmin {
+		return EnrichedRecipe{}, shared.ErrForbidden
+	}
 	if _, err := c.Category.GetCategory(ctx, in.CategoryID); err != nil {
 		return EnrichedRecipe{}, shared.ErrValidation
 	}
@@ -401,6 +404,9 @@ func (c *Coordinator) ToggleFavorite(ctx context.Context, user *auth.User, recip
 	if err != nil || rec.VisibilityStatus != recipe.VisibilityPublished {
 		return false, shared.ErrNotFound
 	}
+	if rec.AuthorID == user.ID {
+		return false, shared.ErrForbidden
+	}
 	return c.Favorite.ToggleFavorite(ctx, user.ID, recipeID)
 }
 
@@ -487,7 +493,13 @@ func (c *Coordinator) DeleteReview(ctx context.Context, user *auth.User, reviewI
 	if existing.UserID != user.ID && user.Role != auth.RoleAdmin {
 		return shared.ErrForbidden
 	}
-	return c.Review.DeleteReview(ctx, reviewID)
+	if err := c.Review.DeleteReview(ctx, reviewID); err != nil {
+		return err
+	}
+	if c.Moderation != nil {
+		_ = c.Moderation.ResolvePendingByTarget(ctx, moderation.TargetReview, reviewID, moderation.StatusDismissed)
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------
@@ -512,6 +524,9 @@ func (c *Coordinator) SubmitReport(ctx context.Context, user *auth.User, targetI
 		}
 		if rec.AuthorID == user.ID {
 			return moderation.Report{}, shared.ErrForbidden
+		}
+		if rec.VisibilityStatus != recipe.VisibilityPublished {
+			return moderation.Report{}, shared.ErrNotFound
 		}
 		rid := rec.ID
 		notifRecipeID = &rid
@@ -609,6 +624,7 @@ func (c *Coordinator) ResolveReport(ctx context.Context, admin *auth.User, repor
 		case moderation.TargetReview:
 			_, _ = c.Review.SetReviewStatus(ctx, rep.TargetID, review.StatusHidden)
 		}
+		_ = c.Moderation.ResolvePendingByTarget(ctx, rep.TargetType, rep.TargetID, moderation.StatusResolvedHidden)
 	}
 	return rep, nil
 }
@@ -630,6 +646,16 @@ func (c *Coordinator) UpdateCategory(ctx context.Context, admin *auth.User, id u
 func (c *Coordinator) DeleteCategory(ctx context.Context, admin *auth.User, id uuid.UUID) error {
 	if err := requireAdmin(admin); err != nil {
 		return err
+	}
+	if _, total, err := c.Recipe.SearchRecipes(ctx, recipe.SearchQuery{
+		CategoryID:    &id,
+		IncludeHidden: true,
+		Page:          1,
+		Limit:         1,
+	}); err != nil {
+		return err
+	} else if total > 0 {
+		return shared.ErrConflict
 	}
 	return c.Category.DeleteCategory(ctx, id)
 }

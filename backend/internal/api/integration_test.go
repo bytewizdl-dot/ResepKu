@@ -250,9 +250,13 @@ func TestHTTPIntegration(t *testing.T) {
 		}
 	})
 
-	// 7. Member toggles favorite & adds review
+	// 7. Non-author toggles favorite & adds review (author self-favorite is forbidden)
 	t.Run("7_Member_favorites_and_reviews_recipe", func(t *testing.T) {
-		favRes := doReq(t, h, http.MethodPost, "/api/v1/favorites/"+recipeID, nil, memberCookie)
+		selfFavRes := doReq(t, h, http.MethodPost, "/api/v1/favorites/"+recipeID, nil, memberCookie)
+		if selfFavRes.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 on self-favorite, got %d %s", selfFavRes.Code, selfFavRes.Body.String())
+		}
+		favRes := doReq(t, h, http.MethodPost, "/api/v1/favorites/"+recipeID, nil, adminCookie)
 		if favRes.Code != http.StatusOK || !strings.Contains(favRes.Body.String(), `"favorited":true`) {
 			t.Fatalf("toggle favorite failed: %d %s", favRes.Code, favRes.Body.String())
 		}
@@ -285,13 +289,21 @@ func TestHTTPIntegration(t *testing.T) {
 		}
 	})
 
-	// 8. Member reports recipe -> Admin hides target -> hidden from public
+	// 8. Non-author reports recipe -> Admin hides target -> hidden from public (author self-report is forbidden)
 	t.Run("8_Report_and_Admin_hide_removes_from_public_search", func(t *testing.T) {
-		repRes := doReq(t, h, http.MethodPost, "/api/v1/reports", map[string]any{
+		selfRepRes := doReq(t, h, http.MethodPost, "/api/v1/reports", map[string]any{
 			"target_id":   recipeID,
 			"target_type": "recipe",
 			"reason":      "Perlu dicek ulang takarannya.",
 		}, memberCookie)
+		if selfRepRes.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 on self-report, got %d", selfRepRes.Code)
+		}
+		repRes := doReq(t, h, http.MethodPost, "/api/v1/reports", map[string]any{
+			"target_id":   recipeID,
+			"target_type": "recipe",
+			"reason":      "Perlu dicek ulang takarannya.",
+		}, adminCookie)
 		if repRes.Code != http.StatusCreated {
 			t.Fatalf("submit report failed: %d", repRes.Code)
 		}

@@ -62,7 +62,7 @@ func maxBodyMiddleware(maxBytes int64) func(http.Handler) http.Handler {
 	}
 }
 
-func sessionMiddleware(authSvc *auth.Service) func(http.Handler) http.Handler {
+func sessionMiddleware(authSvc *auth.Service, isProd bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			cookie, err := r.Cookie(sessionCookieName)
@@ -70,6 +70,8 @@ func sessionMiddleware(authSvc *auth.Service) func(http.Handler) http.Handler {
 				if u, err := authSvc.ValidateSession(r.Context(), cookie.Value); err == nil {
 					ctx := context.WithValue(r.Context(), userCtxKey, &u)
 					r = r.WithContext(ctx)
+				} else {
+					clearSessionCookie(w, isProd)
 				}
 			}
 			next.ServeHTTP(w, r)

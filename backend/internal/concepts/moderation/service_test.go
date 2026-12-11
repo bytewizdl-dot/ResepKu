@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/resepku/backend/internal/concepts/moderation"
 	"github.com/resepku/backend/internal/db"
@@ -22,6 +23,11 @@ func newMockModerationStore() *mockModerationStore {
 }
 
 func (m *mockModerationStore) CreateReport(_ context.Context, arg db.CreateReportParams) (db.Report, error) {
+	for _, existing := range m.items {
+		if existing.ReporterID == arg.ReporterID && existing.TargetType == arg.TargetType && existing.TargetID == arg.TargetID && existing.Status == "pending" {
+			return db.Report{}, &pgconn.PgError{Code: "23505", ConstraintName: "uq_reports_pending_user_target"}
+		}
+	}
 	r := db.Report{
 		ID:         arg.ID,
 		ReporterID: arg.ReporterID,
@@ -59,6 +65,16 @@ func (m *mockModerationStore) UpdateReportStatus(_ context.Context, arg db.Updat
 	r.Status = arg.Status
 	m.items[arg.ID] = r
 	return r, nil
+}
+
+func (m *mockModerationStore) ResolvePendingReportsByTarget(_ context.Context, arg db.ResolvePendingReportsByTargetParams) error {
+	for id, r := range m.items {
+		if r.TargetType == arg.TargetType && r.TargetID == arg.TargetID && r.Status == "pending" {
+			r.Status = arg.Status
+			m.items[id] = r
+		}
+	}
+	return nil
 }
 
 func TestModerationService(t *testing.T) {

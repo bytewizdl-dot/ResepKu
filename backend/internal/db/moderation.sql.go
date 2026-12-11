@@ -104,6 +104,25 @@ func (q *Queries) ListReports(ctx context.Context) ([]Report, error) {
 	return items, nil
 }
 
+const resolvePendingReportsByTarget = `-- name: ResolvePendingReportsByTarget :exec
+UPDATE reports
+SET status = $3
+WHERE target_type = $1
+  AND target_id = $2
+  AND status = 'pending'
+`
+
+type ResolvePendingReportsByTargetParams struct {
+	TargetType string    `json:"target_type"`
+	TargetID   uuid.UUID `json:"target_id"`
+	Status     string    `json:"status"`
+}
+
+func (q *Queries) ResolvePendingReportsByTarget(ctx context.Context, arg ResolvePendingReportsByTargetParams) error {
+	_, err := q.db.Exec(ctx, resolvePendingReportsByTarget, arg.TargetType, arg.TargetID, arg.Status)
+	return err
+}
+
 const updateReportStatus = `-- name: UpdateReportStatus :one
 UPDATE reports
 SET status = $2

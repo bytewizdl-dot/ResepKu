@@ -2,10 +2,12 @@ package moderation
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/resepku/backend/internal/db"
 	"github.com/resepku/backend/internal/shared"
@@ -48,6 +50,7 @@ type Store interface {
 	ListReports(ctx context.Context) ([]db.Report, error)
 	GetReportByID(ctx context.Context, id uuid.UUID) (db.Report, error)
 	UpdateReportStatus(ctx context.Context, arg db.UpdateReportStatusParams) (db.Report, error)
+	ResolvePendingReportsByTarget(ctx context.Context, arg db.ResolvePendingReportsByTargetParams) error
 }
 
 type Service struct {
@@ -75,6 +78,10 @@ func (s *Service) SubmitReport(ctx context.Context, reporterID, targetID uuid.UU
 		Reason:     reason,
 	})
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return Report{}, shared.ErrConflict
+		}
 		return Report{}, err
 	}
 	return Report{
@@ -124,13 +131,17 @@ func (s *Service) GetReport(ctx context.Context, id uuid.UUID) (Report, error) {
 	}, nil
 }
 
-// ResolveReport updates a report's status to dismissed or resolved_hidden.
+// ResolveReport updates a pending report's status to dismissed or resolved_hidden.
 func (s *Service) ResolveReport(ctx context.Context, id uuid.UUID, action Action) (Report, error) {
 	if action != ActionDismiss && action != ActionHide {
 		return Report{}, shared.ErrValidation
 	}
-	if _, err := s.store.GetReportByID(ctx, id); err != nil {
+	existing, err := s.store.GetReportByID(ctx, id)
+	if err != nil {
 		return Report{}, shared.ErrNotFound
+	}
+	if ReportStatus(existing.Status) != StatusPending {
+		return Report{}, shared.ErrConflict
 	}
 	nextStatus := StatusDismissed
 	if action == ActionHide {
@@ -141,6 +152,10 @@ func (s *Service) ResolveReport(ctx context.Context, id uuid.UUID, action Action
 		Status: string(nextStatus),
 	})
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return Report{}, shared.ErrConflict
+		}
 		return Report{}, err
 	}
 	return Report{
@@ -152,4 +167,19 @@ func (s *Service) ResolveReport(ctx context.Context, id uuid.UUID, action Action
 		Status:     ReportStatus(r.Status),
 		CreatedAt:  r.CreatedAt,
 	}, nil
+}
+
+// ResolvePendingByTarget updates all pending reports for a given target to status.
+func (s *Service) ResolvePendingByTarget(ctx context.Context, targetType TargetType, targetID uuid.UUID, status ReportStatus) error {
+	if (targetType != TargetRecipe && targetType != TargetReview) || targetID == uuid.Nil {
+		return shared.ErrValidation
+	}
+	if status != StatusResolvedHidden && status != StatusDismissed {
+		return shared.ErrValidation
+	}
+	return s.store.ResolvePendingReportsByTarget(ctx, db.ResolvePendingReportsByTargetParams{
+		TargetType: string(targetType),
+		TargetID:   targetID,
+		Status:     string(status),
+	})
 }

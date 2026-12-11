@@ -39,7 +39,7 @@ func NewRouter(coord *syncs.Coordinator, frontendOrigin string, isProd bool) htt
 		MaxAge:           300,
 	}))
 	r.Use(originCheckMiddleware(frontendOrigin))
-	r.Use(sessionMiddleware(coord.Auth))
+	r.Use(sessionMiddleware(coord.Auth, isProd))
 
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
