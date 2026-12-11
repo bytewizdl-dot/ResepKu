@@ -67,5 +67,11 @@ func initRouter() {
 
 func Handler(w http.ResponseWriter, r *http.Request) {
 	once.Do(initRouter)
+	if origPath := r.URL.Query().Get("__vercel_path"); origPath != "" {
+		q := r.URL.Query()
+		q.Del("__vercel_path")
+		r.URL.Path = origPath
+		r.URL.RawQuery = q.Encode()
+	}
 	router.ServeHTTP(w, r)
 }
