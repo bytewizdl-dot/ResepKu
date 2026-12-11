@@ -630,10 +630,14 @@ func TestSyncsCoordinator(t *testing.T) {
 		}
 
 		// Delete review ownership check + recipe cascade cleanup
-		rv2, _ := coord.AddReview(ctx, sari, rec.ID, 4, "Oke punya")
-		_ = rv2
 		_, _ = coord.SetRecipeVisibility(ctx, admin, rec.ID, recipe.VisibilityPublished)
+		if _, err := coord.AddReview(ctx, sari, rec.ID, 4, "Oke punya"); err != shared.ErrForbidden {
+			t.Fatalf("recipe author should not review own recipe, got %v", err)
+		}
 		rv3, _ := coord.AddReview(ctx, budi, rec.ID, 4, "Budi review")
+		if _, err := coord.SubmitReport(ctx, budi, rv3.ID, moderation.TargetReview, "Lapor komen sendiri"); err != shared.ErrForbidden {
+			t.Fatalf("review author should not report own review, got %v", err)
+		}
 		if err := coord.DeleteReview(ctx, sari, rv3.ID); err != shared.ErrForbidden {
 			t.Fatalf("sari should not delete budi review, got %v", err)
 		}
@@ -718,6 +722,9 @@ func TestSyncsCoordinator(t *testing.T) {
 		}
 		if _, err := coord.SubmitReport(ctx, sari, rec.ID, moderation.TargetType("other"), "Invalid"); err != shared.ErrValidation {
 			t.Fatalf("want ErrValidation")
+		}
+		if _, err := coord.SubmitReport(ctx, sari, rec.ID, moderation.TargetRecipe, "Lapor resep sendiri."); err != shared.ErrForbidden {
+			t.Fatalf("want ErrForbidden when recipe author reports own recipe")
 		}
 		repRec, _ := coord.SubmitReport(ctx, budi, rec.ID, moderation.TargetRecipe, "Takaran salah.")
 		if adminNotifs, _, err := coord.ListMyNotifications(ctx, admin); err != nil {

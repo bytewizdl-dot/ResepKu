@@ -408,6 +408,9 @@ func (c *Coordinator) AddReview(ctx context.Context, user *auth.User, recipeID u
 	if err != nil || rec.VisibilityStatus != recipe.VisibilityPublished {
 		return EnrichedReview{}, shared.ErrNotFound
 	}
+	if rec.AuthorID == user.ID {
+		return EnrichedReview{}, shared.ErrForbidden
+	}
 	rv, err := c.Review.AddReview(ctx, recipeID, user.ID, rating, comment)
 	if err != nil {
 		return EnrichedReview{}, err
@@ -457,6 +460,9 @@ func (c *Coordinator) SubmitReport(ctx context.Context, user *auth.User, targetI
 		if err != nil {
 			return moderation.Report{}, shared.ErrNotFound
 		}
+		if rec.AuthorID == user.ID {
+			return moderation.Report{}, shared.ErrForbidden
+		}
 		rid := rec.ID
 		notifRecipeID = &rid
 		notifType = notification.TypeRecipeReported
@@ -466,6 +472,9 @@ func (c *Coordinator) SubmitReport(ctx context.Context, user *auth.User, targetI
 		rv, err := c.Review.GetReview(ctx, targetID)
 		if err != nil {
 			return moderation.Report{}, shared.ErrNotFound
+		}
+		if rv.UserID == user.ID {
+			return moderation.Report{}, shared.ErrForbidden
 		}
 		rid := rv.RecipeID
 		notifRecipeID = &rid

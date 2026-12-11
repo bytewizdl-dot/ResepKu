@@ -259,7 +259,7 @@ func TestHTTPIntegration(t *testing.T) {
 		revRes := doReq(t, h, http.MethodPost, "/api/v1/recipes/"+recipeID+"/reviews", map[string]any{
 			"rating":  5,
 			"comment": "Enak banget dan super hemat!",
-		}, memberCookie)
+		}, adminCookie)
 		if revRes.Code != http.StatusCreated {
 			t.Fatalf("add review failed: %d %s", revRes.Code, revRes.Body.String())
 		}
@@ -363,7 +363,7 @@ func TestHTTPIntegration(t *testing.T) {
 		}
 		_ = json.Unmarshal(revsRes.Body.Bytes(), &revsEnv)
 		if len(revsEnv.Data) > 0 {
-			if r := doReq(t, h, http.MethodDelete, "/api/v1/reviews/"+revsEnv.Data[0].ID.String(), nil, memberCookie); r.Code != http.StatusOK {
+			if r := doReq(t, h, http.MethodDelete, "/api/v1/reviews/"+revsEnv.Data[0].ID.String(), nil, adminCookie); r.Code != http.StatusOK {
 				t.Fatalf("del review got %d", r.Code)
 			}
 		}

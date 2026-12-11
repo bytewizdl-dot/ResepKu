@@ -101,7 +101,7 @@ export default function HomePage() {
             {/* Horizontal Category Pills */}
             <section className="border-b border-[#E7E2D8] bg-white/80 backdrop-blur-sm">
                 <div className="container mx-auto px-4 py-4">
-                    <div className="scrollbar-none flex items-center gap-2 overflow-x-auto pb-1">
+                    <div className="scrollbar-none flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:justify-center">
                         <span className="shrink-0 font-display text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
                             Kategori:
                         </span>

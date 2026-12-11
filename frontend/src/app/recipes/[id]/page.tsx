@@ -135,6 +135,18 @@ export default function RecipeDetailPage() {
             redirectToLogin();
             return;
         }
+        if (target.type === "recipe" && user?.id && recipe?.author_id === user.id) {
+            toast.error("Kamu tidak dapat melaporkan resep milikmu sendiri.");
+            return;
+        }
+        if (
+            target.type === "review" &&
+            user?.id &&
+            reviews.some((r) => r.id === target.id && r.user_id === user.id)
+        ) {
+            toast.error("Kamu tidak dapat melaporkan ulasan milikmu sendiri.");
+            return;
+        }
         setReportTarget(target);
         setReportReason("");
         setReportError(null);
@@ -176,6 +188,10 @@ export default function RecipeDetailPage() {
         e.preventDefault();
         if (role === "visitor") {
             redirectToLogin();
+            return;
+        }
+        if (user?.id && recipe?.author_id === user.id) {
+            toast.error("Pemilik resep tidak dapat mengulas resepnya sendiri.");
             return;
         }
         const parsed = reviewSchema.safeParse({
@@ -267,8 +283,8 @@ export default function RecipeDetailPage() {
         );
     }
 
-    const canEdit =
-        role === "admin" || (role === "member" && user?.id === recipe.author_id);
+    const isOwner = Boolean(user && user.id === recipe.author_id);
+    const canEdit = role === "admin" || (role === "member" && isOwner);
 
     return (
         <article className="container mx-auto max-w-4xl px-4 py-8 pb-24 md:py-12">
@@ -371,22 +387,24 @@ export default function RecipeDetailPage() {
                             {isFavorited ? "Tersimpan" : "Simpan Favorit"}
                         </Button>
 
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                                handleOpenReport({
-                                    id: recipeId,
-                                    type: "recipe",
-                                    label: recipe.title,
-                                })
-                            }
-                            className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
-                        >
-                            <Flag className="h-4 w-4" />
-                            Laporkan
-                        </Button>
+                        {!isOwner && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() =>
+                                    handleOpenReport({
+                                        id: recipeId,
+                                        type: "recipe",
+                                        label: recipe.title,
+                                    })
+                                }
+                                className="border-2 border-foreground font-display text-xs font-extrabold uppercase"
+                            >
+                                <Flag className="h-4 w-4" />
+                                Laporkan
+                            </Button>
+                        )}
 
                         {canEdit && (
                             <>
@@ -584,51 +602,57 @@ export default function RecipeDetailPage() {
                 </h2>
 
                 {/* Review Form */}
-                <form
-                    onSubmit={(e) => void handleSubmitReview(e)}
-                    className="mt-6 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-sm"
-                >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <Label className="font-display text-sm font-extrabold uppercase">
-                            Tulis Ulasanmu
-                        </Label>
-                        <StarRating
-                            rating={reviewRating}
-                            interactive
-                            size="md"
-                            onChange={setReviewRating}
+                {isOwner ? (
+                    <div className="mt-6 rounded-2xl border border-[#E7E2D8] bg-[#FAF9F6] p-4 text-sm text-muted-foreground">
+                        Pemilik resep tidak dapat memberikan ulasan pada resepnya sendiri.
+                    </div>
+                ) : (
+                    <form
+                        onSubmit={(e) => void handleSubmitReview(e)}
+                        className="mt-6 rounded-2xl border border-[#E7E2D8] bg-white p-6 shadow-sm"
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <Label className="font-display text-sm font-extrabold uppercase">
+                                Tulis Ulasanmu
+                            </Label>
+                            <StarRating
+                                rating={reviewRating}
+                                interactive
+                                size="md"
+                                onChange={setReviewRating}
+                            />
+                        </div>
+                        <Textarea
+                            value={reviewComment}
+                            onChange={(e) => setReviewComment(e.target.value)}
+                            placeholder={
+                                role === "visitor"
+                                    ? "Masuk terlebih dahulu untuk menulis ulasan..."
+                                    : "Bagaimana rasanya? Ada tips hemat tambahan?"
+                            }
+                            rows={3}
+                            className="mt-3 border-2 border-foreground bg-white"
                         />
-                    </div>
-                    <Textarea
-                        value={reviewComment}
-                        onChange={(e) => setReviewComment(e.target.value)}
-                        placeholder={
-                            role === "visitor"
-                                ? "Masuk terlebih dahulu untuk menulis ulasan..."
-                                : "Bagaimana rasanya? Ada tips hemat tambahan?"
-                        }
-                        rows={3}
-                        className="mt-3 border-2 border-foreground bg-white"
-                    />
-                    {reviewError && (
-                        <p className="mt-1.5 text-xs font-semibold text-destructive">
-                            {reviewError}
-                        </p>
-                    )}
-                    <div className="mt-3 flex justify-end">
-                        <Button
-                            type="submit"
-                            disabled={submittingReview}
-                            className="border-2 border-foreground bg-primary font-display text-xs font-extrabold uppercase text-foreground hover:bg-primary/90"
-                        >
-                            {role === "visitor"
-                                ? "Masuk untuk Mengulas"
-                                : submittingReview
-                                  ? "Mengirim..."
-                                  : "Kirim Ulasan"}
-                        </Button>
-                    </div>
-                </form>
+                        {reviewError && (
+                            <p className="mt-1.5 text-xs font-semibold text-destructive">
+                                {reviewError}
+                            </p>
+                        )}
+                        <div className="mt-3 flex justify-end">
+                            <Button
+                                type="submit"
+                                disabled={submittingReview}
+                                className="border-2 border-foreground bg-primary font-display text-xs font-extrabold uppercase text-foreground hover:bg-primary/90"
+                            >
+                                {role === "visitor"
+                                    ? "Masuk untuk Mengulas"
+                                    : submittingReview
+                                      ? "Mengirim..."
+                                      : "Kirim Ulasan"}
+                            </Button>
+                        </div>
+                    </form>
+                )}
 
                 {/* Review List */}
                 <div className="mt-6 space-y-4">
@@ -638,8 +662,9 @@ export default function RecipeDetailPage() {
                         </p>
                     ) : (
                         reviews.map((rev) => {
+                            const isReviewOwner = Boolean(user && user.id === rev.user_id);
                             const canDeleteReview = Boolean(
-                                user && (user.id === rev.user_id || role === "admin")
+                                user && (isReviewOwner || role === "admin")
                             );
                             return (
                                 <div
@@ -652,23 +677,25 @@ export default function RecipeDetailPage() {
                                         </span>
                                         <div className="flex items-center gap-3">
                                             <StarRating rating={rev.rating} />
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() =>
-                                                    handleOpenReport({
-                                                        id: rev.id,
-                                                        type: "review",
-                                                        label: rev.user_name,
-                                                    })
-                                                }
-                                                aria-label={`Laporkan ulasan ${rev.user_name}`}
-                                                className="h-7 px-2 text-xs font-bold text-muted-foreground hover:bg-amber-50 hover:text-foreground"
-                                            >
-                                                <Flag className="h-3.5 w-3.5" />
-                                                Laporkan
-                                            </Button>
+                                            {!isReviewOwner && (
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        handleOpenReport({
+                                                            id: rev.id,
+                                                            type: "review",
+                                                            label: rev.user_name,
+                                                        })
+                                                    }
+                                                    aria-label={`Laporkan ulasan ${rev.user_name}`}
+                                                    className="h-7 px-2 text-xs font-bold text-muted-foreground hover:bg-amber-50 hover:text-foreground"
+                                                >
+                                                    <Flag className="h-3.5 w-3.5" />
+                                                    Laporkan
+                                                </Button>
+                                            )}
                                             {canDeleteReview && (
                                                 <Button
                                                     type="button"
