@@ -20,4 +20,5 @@ backend/coverage.out
 .env.local
 .agent/
 .agents/
-.graphifyout/
+.graphifyout/\
+agent_execution_runbook_security_domain_invariants.md
