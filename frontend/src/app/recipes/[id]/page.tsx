@@ -596,7 +596,7 @@ export default function RecipeDetailPage() {
             </section>
 
             {/* Reviews Section */}
-            <section className="mt-12 border-t-2 border-foreground pt-8">
+            <section id="ulasan" className="mt-12 scroll-mt-24 border-t-2 border-foreground pt-8">
                 <h2 className="bb-heading text-2xl">
                     <span className="bb-underline">Ulasan Anak Kos ({reviews.length})</span>
                 </h2>

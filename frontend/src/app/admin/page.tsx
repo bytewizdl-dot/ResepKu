@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -57,12 +57,38 @@ import type { Category, Recipe, Report, ReportAction, Role, User } from "@/types
 
 const ADMIN_TABS = new Set(["moderasi-resep", "laporan", "resep", "kategori", "pengguna"]);
 
+function normalizeRecipeText(value: string): string {
+    return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function getPendingRecipeKey(rec: Recipe): string {
+    return [
+        rec.author_id,
+        rec.category_id,
+        normalizeRecipeText(rec.title),
+        normalizeRecipeText(rec.description),
+        rec.servings,
+        rec.cook_time_minutes,
+    ].join("|");
+}
+
+function deduplicatePendingRecipes(items: Recipe[]): Recipe[] {
+    const seenIds = new Set<string>();
+    const seenKeys = new Set<string>();
+    return items.filter((item) => {
+        if (seenIds.has(item.id)) return false;
+        const key = getPendingRecipeKey(item);
+        if (seenKeys.has(key)) return false;
+        seenIds.add(item.id);
+        seenKeys.add(key);
+        return true;
+    });
+}
+
 function AdminTabSync({
     onTabChange,
-    onRefresh,
 }: {
     onTabChange: (tab: string) => void;
-    onRefresh: () => void;
 }) {
     const searchParams = useSearchParams();
     const tabParam = searchParams.get("tab");
@@ -70,9 +96,8 @@ function AdminTabSync({
     useEffect(() => {
         if (tabParam && ADMIN_TABS.has(tabParam)) {
             onTabChange(tabParam);
-            onRefresh();
         }
-    }, [tabParam, onTabChange, onRefresh]);
+    }, [tabParam, onTabChange]);
 
     return null;
 }
@@ -103,12 +128,14 @@ export default function AdminPage() {
     const [rejectTarget, setRejectTarget] = useState<Recipe | null>(null);
     const [rejectNote, setRejectNote] = useState("");
     const [moderatingId, setModeratingId] = useState<string | null>(null);
+    const loadSeqRef = useRef(0);
 
     const loadAdminData = useCallback(async () => {
         if (role !== "admin") {
             setLoading(false);
             return;
         }
+        const seq = ++loadSeqRef.current;
         setLoading(true);
         try {
             const [reps, pending, recs, cats, usrs] = await Promise.all([
@@ -118,13 +145,16 @@ export default function AdminPage() {
                 getCategories(),
                 getUsers(),
             ]);
+            if (seq !== loadSeqRef.current) return;
             setReports(reps);
-            setPendingRecipes(pending);
+            setPendingRecipes(deduplicatePendingRecipes(pending));
             setRecipes(recs.items);
             setCategories(cats);
             setUsers(usrs);
         } finally {
-            setLoading(false);
+            if (seq === loadSeqRef.current) {
+                setLoading(false);
+            }
         }
     }, [role]);
 
@@ -225,11 +255,24 @@ export default function AdminPage() {
     };
 
     const handleApproveRecipe = async (rec: Recipe) => {
+        if (moderatingId) return;
         setModeratingId(rec.id);
         try {
             const updated = await moderateRecipe(rec.id, "approve");
-            setPendingRecipes((prev) => prev.filter((r) => r.id !== rec.id));
-            setRecipes((prev) => prev.map((r) => (r.id === rec.id ? updated : r)));
+            const recKey = getPendingRecipeKey(rec);
+            setPendingRecipes((prev) =>
+                prev.filter((r) => r.id !== rec.id && getPendingRecipeKey(r) !== recKey)
+            );
+            setRecipes((prev) => {
+                const filtered = prev.filter(
+                    (r) =>
+                        r.id === rec.id ||
+                        !(r.visibility_status === "pending" && getPendingRecipeKey(r) === recKey)
+                );
+                return filtered.some((r) => r.id === rec.id)
+                    ? filtered.map((r) => (r.id === rec.id ? updated : r))
+                    : [updated, ...filtered];
+            });
             toast.success(`Resep "${rec.title}" disetujui dan dipublikasikan.`);
         } catch (err) {
             toast.error(err instanceof ApiError ? err.message : "Gagal menyetujui resep.");
@@ -240,13 +283,26 @@ export default function AdminPage() {
 
     const handleRejectRecipe = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!rejectTarget) return;
-        setModeratingId(rejectTarget.id);
+        if (!rejectTarget || moderatingId) return;
+        const target = rejectTarget;
+        setModeratingId(target.id);
         try {
-            const updated = await moderateRecipe(rejectTarget.id, "reject", rejectNote);
-            setPendingRecipes((prev) => prev.filter((r) => r.id !== rejectTarget.id));
-            setRecipes((prev) => prev.map((r) => (r.id === rejectTarget.id ? updated : r)));
-            toast.success(`Resep "${rejectTarget.title}" ditolak dan notifikasi dikirim ke penulis.`);
+            const updated = await moderateRecipe(target.id, "reject", rejectNote);
+            const targetKey = getPendingRecipeKey(target);
+            setPendingRecipes((prev) =>
+                prev.filter((r) => r.id !== target.id && getPendingRecipeKey(r) !== targetKey)
+            );
+            setRecipes((prev) => {
+                const filtered = prev.filter(
+                    (r) =>
+                        r.id === target.id ||
+                        !(r.visibility_status === "pending" && getPendingRecipeKey(r) === targetKey)
+                );
+                return filtered.some((r) => r.id === target.id)
+                    ? filtered.map((r) => (r.id === target.id ? updated : r))
+                    : [updated, ...filtered];
+            });
+            toast.success(`Resep "${target.title}" ditolak dan notifikasi dikirim ke penulis.`);
             setRejectTarget(null);
             setRejectNote("");
         } catch (err) {
@@ -255,12 +311,6 @@ export default function AdminPage() {
             setModeratingId(null);
         }
     };
-
-    const handleTabRefresh = useCallback(() => {
-        if (!authLoading && role === "admin") {
-            void loadAdminData();
-        }
-    }, [authLoading, role, loadAdminData]);
 
     if (authLoading) {
         return (
@@ -304,10 +354,7 @@ export default function AdminPage() {
     return (
         <div className="container mx-auto px-4 py-10">
             <Suspense fallback={null}>
-                <AdminTabSync
-                    onTabChange={setActiveTab}
-                    onRefresh={handleTabRefresh}
-                />
+                <AdminTabSync onTabChange={setActiveTab} />
             </Suspense>
             <div className="border-b-2 border-foreground pb-6">
                 <div className="inline-flex items-center gap-2 border border-foreground bg-primary px-2.5 py-0.5 font-display text-xs font-extrabold uppercase">
@@ -407,7 +454,7 @@ export default function AdminPage() {
                                     <Button
                                         type="button"
                                         size="sm"
-                                        disabled={moderatingId === rec.id}
+                                        disabled={Boolean(moderatingId)}
                                         onClick={() => void handleApproveRecipe(rec)}
                                         className="rounded-xl border border-[#DCD6CA] bg-emerald-600 font-display text-xs font-extrabold uppercase text-white hover:bg-emerald-700"
                                     >
@@ -418,7 +465,7 @@ export default function AdminPage() {
                                         type="button"
                                         variant="destructive"
                                         size="sm"
-                                        disabled={moderatingId === rec.id}
+                                        disabled={Boolean(moderatingId)}
                                         onClick={() => {
                                             setRejectTarget(rec);
                                             setRejectNote("");

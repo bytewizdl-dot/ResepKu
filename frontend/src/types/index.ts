@@ -166,7 +166,8 @@ export type NotificationType =
     | "recipe_approved"
     | "recipe_rejected"
     | "review_reported"
-    | "recipe_reported";
+    | "recipe_reported"
+    | "recipe_reviewed";
 
 export interface NotificationItem {
     id: string;

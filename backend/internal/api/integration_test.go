@@ -267,6 +267,10 @@ func TestHTTPIntegration(t *testing.T) {
 			Data syncs.EnrichedReview `json:"data"`
 		}
 		_ = json.Unmarshal(revRes.Body.Bytes(), &revEnv)
+		ownerNotifRes := doReq(t, h, http.MethodGet, "/api/v1/notifications", nil, memberCookie)
+		if ownerNotifRes.Code != http.StatusOK || !strings.Contains(ownerNotifRes.Body.String(), "recipe_reviewed") {
+			t.Fatalf("expected recipe_reviewed notification for recipe owner, got %d: %s", ownerNotifRes.Code, ownerNotifRes.Body.String())
+		}
 		repRevRes := doReq(t, h, http.MethodPost, "/api/v1/reports", map[string]any{
 			"target_id":   revEnv.Data.ID.String(),
 			"target_type": "review",

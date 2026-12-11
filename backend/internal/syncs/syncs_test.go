@@ -582,6 +582,20 @@ func TestSyncsCoordinator(t *testing.T) {
 		if err != nil || rv.UserName != "Budi" {
 			t.Fatalf("add review failed: %+v (%v)", rv, err)
 		}
+		if ownerNotifs, _, err := coord.ListMyNotifications(ctx, sari); err != nil {
+			t.Fatalf("list sari notifs failed: %v", err)
+		} else {
+			foundReviewed := false
+			for _, n := range ownerNotifs {
+				if n.Type == notification.TypeRecipeReviewed && n.RecipeID != nil && *n.RecipeID == rec.ID && strings.Contains(n.Message, "Budi") {
+					foundReviewed = true
+					break
+				}
+			}
+			if !foundReviewed {
+				t.Fatalf("expected recipe_reviewed notification for owner sari, got %+v", ownerNotifs)
+			}
+		}
 		if mine, err := coord.ListMyRecipes(ctx, sari); err != nil || len(mine) != 1 {
 			t.Fatalf("list mine failed: %d (%v)", len(mine), err)
 		}
@@ -767,6 +781,72 @@ func TestSyncsCoordinator(t *testing.T) {
 		}
 		if _, err := coord.ResolveReport(ctx, admin, repRec.ID, moderation.ActionHide); err != nil {
 			t.Fatalf("resolve recipe hide: %v", err)
+		}
+	})
+
+	t.Run("Duplicate_pending_recipes_and_single_click_moderation", func(t *testing.T) {
+		localCoord, localAdmin, localSari, _ := newTestCoord()
+		cat, _ := localCoord.CreateCategory(ctx, localAdmin, "Cepat", "Praktis")
+		in := recipe.RecipeInput{
+			Title: "Telur Dadar Spesial", Description: "Telur dadar renyah ala kos.", CategoryID: cat.ID,
+			Servings: 2, CookTimeMinutes: 10,
+			Ingredients: []recipe.IngredientInput{{Qty: 2, Unit: "butir", Name: "telur"}},
+			Steps:       []recipe.StepInput{{StepNumber: 1, Instruction: "Kocok dan goreng."}},
+		}
+
+		// Calling CreateRecipe twice with identical pending submission is idempotent.
+		r1, err := localCoord.CreateRecipe(ctx, localSari, in)
+		if err != nil {
+			t.Fatalf("first create: %v", err)
+		}
+		r2, err := localCoord.CreateRecipe(ctx, localSari, in)
+		if err != nil {
+			t.Fatalf("second create: %v", err)
+		}
+		if r1.ID != r2.ID {
+			t.Fatalf("expected idempotent CreateRecipe to return same ID, got %s vs %s", r1.ID, r2.ID)
+		}
+
+		// Simulate pre-existing duplicate pending recipe in store.
+		dupIn := in
+		dupIn.InitialStatus = recipe.VisibilityPending
+		if _, err := localCoord.Recipe.CreateRecipe(ctx, localSari.ID, dupIn); err != nil {
+			t.Fatalf("seed duplicate pending recipe: %v", err)
+		}
+
+		pending, err := localCoord.ListPendingRecipes(ctx, localAdmin)
+		if err != nil || len(pending) != 1 {
+			t.Fatalf("expected deduplicated pending list of length 1, got %d (%v)", len(pending), err)
+		}
+
+		// Single approve clears all pending duplicates and approves once.
+		approved, err := localCoord.ModerateRecipe(ctx, localAdmin, r1.ID, "approve", "")
+		if err != nil || approved.VisibilityStatus != recipe.VisibilityPublished {
+			t.Fatalf("approve failed: %+v (%v)", approved, err)
+		}
+		// Second approve call on same ID is idempotent and does not duplicate notification.
+		if _, err := localCoord.ModerateRecipe(ctx, localAdmin, r1.ID, "approve", ""); err != nil {
+			t.Fatalf("idempotent second approve failed: %v", err)
+		}
+
+		if remainingPending, err := localCoord.ListPendingRecipes(ctx, localAdmin); err != nil || len(remainingPending) != 0 {
+			t.Fatalf("expected 0 pending recipes after single approve, got %d (%v)", len(remainingPending), err)
+		}
+		if mine, err := localCoord.ListMyRecipes(ctx, localSari); err != nil || len(mine) != 1 {
+			t.Fatalf("expected 1 recipe remaining for author after duplicate cleanup, got %d (%v)", len(mine), err)
+		}
+		notifs, _, err := localCoord.ListMyNotifications(ctx, localSari)
+		if err != nil {
+			t.Fatalf("list sari notifs: %v", err)
+		}
+		approvedNotifCount := 0
+		for _, n := range notifs {
+			if n.Type == notification.TypeRecipeApproved {
+				approvedNotifCount++
+			}
+		}
+		if approvedNotifCount != 1 {
+			t.Fatalf("expected exactly 1 recipe_approved notification, got %d", approvedNotifCount)
 		}
 	})
 }

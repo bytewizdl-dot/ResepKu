@@ -96,13 +96,17 @@ func TestNotificationService(t *testing.T) {
 	if err != nil || nRepRec.Type != notification.TypeRecipeReported {
 		t.Fatalf("expected recipe_reported notification, got %+v, err=%v", nRepRec, err)
 	}
+	nRev, err := svc.Notify(ctx, u1, &r1, notification.TypeRecipeReviewed, "Ulasan Baru pada Resepmu", "Budi mengulas resepmu.")
+	if err != nil || nRev.Type != notification.TypeRecipeReviewed {
+		t.Fatalf("expected recipe_reviewed notification, got %+v, err=%v", nRev, err)
+	}
 	if _, err := svc.Notify(ctx, u2, &r1, notification.Type("unknown"), "Invalid", "Harus gagal"); err != shared.ErrValidation {
 		t.Fatalf("expected ErrValidation for invalid type, got %v", err)
 	}
 
 	unread, err := svc.CountUnread(ctx, u1)
-	if err != nil || unread != 2 {
-		t.Fatalf("expected 2 unread, got %d, err=%v", unread, err)
+	if err != nil || unread != 3 {
+		t.Fatalf("expected 3 unread, got %d, err=%v", unread, err)
 	}
 
 	// Other user cannot mark u1's notification read

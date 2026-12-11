@@ -107,6 +107,34 @@ function makeMockNotifId(): string {
     return `notif-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function normalizeRecipeField(value: string): string {
+    return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function getMockRecipeContentKey(recipe: {
+    author_id: string;
+    category_id: string;
+    title: string;
+    description: string;
+    servings: number;
+    cook_time_minutes: number;
+}): string {
+    return [
+        recipe.author_id,
+        recipe.category_id,
+        normalizeRecipeField(recipe.title),
+        normalizeRecipeField(recipe.description),
+        recipe.servings,
+        recipe.cook_time_minutes,
+    ].join("|");
+}
+
+function truncateNotifSnippet(text: string, maxLen = 120): string {
+    const trimmed = text.trim();
+    if (trimmed.length <= maxLen) return trimmed;
+    return `${trimmed.slice(0, maxLen).trimEnd()}...`;
+}
+
 function appendMockAdminNotifications(params: {
     recipeId?: string;
     type: NotificationType;
@@ -427,8 +455,27 @@ export async function createRecipe(input: RecipeInput): Promise<Recipe> {
             const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
             const categories = readStore<Category[]>(STORAGE_KEYS.categories, MOCK_CATEGORIES);
             const currentUser = getCurrentDemoUser() ?? MOCK_USERS[0];
+            const initialStatus = currentUser.role === "admin" ? "published" : "pending";
+            const candidateKey = getMockRecipeContentKey({
+                author_id: currentUser.id,
+                category_id: input.category_id,
+                title: input.title,
+                description: input.description,
+                servings: input.servings,
+                cook_time_minutes: input.cook_time_minutes,
+            });
+            if (initialStatus === "pending") {
+                const existingPending = recipes.find(
+                    (r) =>
+                        r.visibility_status === "pending" &&
+                        getMockRecipeContentKey(r) === candidateKey
+                );
+                if (existingPending) {
+                    return existingPending;
+                }
+            }
             const cat = categories.find((c) => c.id === input.category_id);
-            const id = `resep-${Date.now()}`;
+            const id = `resep-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
             const newRecipe: Recipe = {
                 id,
                 author_id: currentUser.id,
@@ -440,7 +487,7 @@ export async function createRecipe(input: RecipeInput): Promise<Recipe> {
                 servings: input.servings,
                 cook_time_minutes: input.cook_time_minutes,
                 image_url: input.image_url?.trim() || undefined,
-                visibility_status: currentUser.role === "admin" ? "published" : "pending",
+                visibility_status: initialStatus,
                 created_at: new Date().toISOString(),
                 avg_rating: 0,
                 review_count: 0,
@@ -711,9 +758,24 @@ export async function createReview(recipeId: string, input: ReviewInput): Promis
             const recipeReviews = nextReviews.filter((r) => r.recipe_id === recipeId);
             const avg = recipeReviews.reduce((sum, r) => sum + r.rating, 0) / recipeReviews.length;
             const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
+            const targetRecipe = recipes.find((r) => r.id === recipeId);
             writeStore(STORAGE_KEYS.recipes, recipes.map((r) =>
                 r.id === recipeId ? { ...r, avg_rating: Number(avg.toFixed(1)), review_count: recipeReviews.length } : r
             ));
+            if (targetRecipe && targetRecipe.author_id !== current.id) {
+                const notifs = readStore<NotificationItem[]>(STORAGE_KEYS.notifications, []);
+                const reviewNotif: NotificationItem = {
+                    id: makeMockNotifId(),
+                    user_id: targetRecipe.author_id,
+                    recipe_id: targetRecipe.id,
+                    type: "recipe_reviewed",
+                    title: "Ulasan Baru pada Resepmu",
+                    message: `${current.name} memberi rating ${saved.rating}/5 pada resep "${targetRecipe.title}": ${truncateNotifSnippet(saved.comment)}`,
+                    is_read: false,
+                    created_at: saved.created_at,
+                };
+                writeStore(STORAGE_KEYS.notifications, [reviewNotif, ...notifs]);
+            }
             return saved;
         }
     );
@@ -1035,7 +1097,14 @@ export async function getPendingRecipes(): Promise<Recipe[]> {
         },
         () => {
             const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
-            return recipes.filter((r) => r.visibility_status === "pending");
+            const seen = new Set<string>();
+            return recipes.filter((r) => {
+                if (r.visibility_status !== "pending") return false;
+                const key = getMockRecipeContentKey(r);
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            });
         }
     );
 }
@@ -1058,20 +1127,35 @@ export async function moderateRecipe(
         },
         () => {
             const recipes = readStore<Recipe[]>(STORAGE_KEYS.recipes, MOCK_RECIPES);
-            let updated: Recipe | null = null;
+            const currentTarget = recipes.find((r) => r.id === recipeId);
+            if (!currentTarget) throw new ApiError("Resep tidak ditemukan.", 404);
             const nextStatus = decision === "approve" ? "published" : "rejected";
             const cleanNote = note?.trim() || (decision === "reject" ? "Resep belum memenuhi pedoman komunitas." : "");
-            const nextRecipes = recipes.map((r) => {
-                if (r.id !== recipeId) return r;
-                updated = { ...r, visibility_status: nextStatus, moderation_note: cleanNote };
-                return updated;
-            });
+            if (
+                currentTarget.visibility_status === nextStatus &&
+                (nextStatus === "published" || (currentTarget.moderation_note ?? "") === cleanNote)
+            ) {
+                return currentTarget;
+            }
+            const targetKey = getMockRecipeContentKey(currentTarget);
+            let updated: Recipe | null = null;
+            const nextRecipes = recipes
+                .filter(
+                    (r) =>
+                        r.id === recipeId ||
+                        !(r.visibility_status === "pending" && getMockRecipeContentKey(r) === targetKey)
+                )
+                .map((r) => {
+                    if (r.id !== recipeId) return r;
+                    updated = { ...r, visibility_status: nextStatus, moderation_note: cleanNote };
+                    return updated;
+                });
             writeStore(STORAGE_KEYS.recipes, nextRecipes);
             if (!updated) throw new ApiError("Resep tidak ditemukan.", 404);
             const target = updated as Recipe;
             const notifs = readStore<NotificationItem[]>(STORAGE_KEYS.notifications, []);
             const notif: NotificationItem = {
-                id: `notif-${Date.now()}`,
+                id: makeMockNotifId(),
                 user_id: target.author_id,
                 recipe_id: target.id,
                 type: decision === "approve" ? "recipe_approved" : "recipe_rejected",

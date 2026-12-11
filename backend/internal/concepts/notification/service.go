@@ -20,6 +20,7 @@ const (
 	TypeRecipeRejected Type = "recipe_rejected"
 	TypeReviewReported Type = "review_reported"
 	TypeRecipeReported Type = "recipe_reported"
+	TypeRecipeReviewed Type = "recipe_reviewed"
 )
 
 type Notification struct {
@@ -74,7 +75,7 @@ func (s *Service) Notify(ctx context.Context, userID uuid.UUID, recipeID *uuid.U
 		return Notification{}, shared.ErrValidation
 	}
 	switch notifType {
-	case TypeRecipePending, TypeRecipeApproved, TypeRecipeRejected, TypeReviewReported, TypeRecipeReported:
+	case TypeRecipePending, TypeRecipeApproved, TypeRecipeRejected, TypeReviewReported, TypeRecipeReported, TypeRecipeReviewed:
 	default:
 		return Notification{}, shared.ErrValidation
 	}

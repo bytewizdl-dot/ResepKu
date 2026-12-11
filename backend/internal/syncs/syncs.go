@@ -217,6 +217,31 @@ func (c *Coordinator) notifyAdmins(ctx context.Context, recipeID *uuid.UUID, not
 	}
 }
 
+func normalizeText(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+}
+
+func recipeContentKey(authorID, categoryID uuid.UUID, title, description string, servings, cookTimeMinutes int) string {
+	return fmt.Sprintf(
+		"%s|%s|%s|%s|%d|%d",
+		authorID.String(),
+		categoryID.String(),
+		normalizeText(title),
+		normalizeText(description),
+		servings,
+		cookTimeMinutes,
+	)
+}
+
+func truncateText(s string, maxRunes int) string {
+	trimmed := strings.TrimSpace(s)
+	runes := []rune(trimmed)
+	if len(runes) <= maxRunes {
+		return trimmed
+	}
+	return strings.TrimSpace(string(runes[:maxRunes])) + "..."
+}
+
 func (c *Coordinator) CreateRecipe(ctx context.Context, user *auth.User, in recipe.RecipeInput) (EnrichedRecipe, error) {
 	if err := requireMemberOrAdmin(user); err != nil {
 		return EnrichedRecipe{}, err
@@ -228,6 +253,20 @@ func (c *Coordinator) CreateRecipe(ctx context.Context, user *auth.User, in reci
 		in.InitialStatus = recipe.VisibilityPublished
 	} else {
 		in.InitialStatus = recipe.VisibilityPending
+	}
+	if existing, err := c.Recipe.ListByAuthor(ctx, user.ID); err == nil {
+		targetKey := recipeContentKey(user.ID, in.CategoryID, in.Title, in.Description, in.Servings, in.CookTimeMinutes)
+		for _, r := range existing {
+			if recipeContentKey(r.AuthorID, r.CategoryID, r.Title, r.Description, r.Servings, r.CookTimeMinutes) != targetKey {
+				continue
+			}
+			if in.InitialStatus == recipe.VisibilityPending && r.VisibilityStatus == recipe.VisibilityPending {
+				return c.enrichRecipe(ctx, r), nil
+			}
+			if in.InitialStatus == recipe.VisibilityPublished && r.VisibilityStatus == recipe.VisibilityPublished && time.Since(r.CreatedAt) < 10*time.Second {
+				return c.enrichRecipe(ctx, r), nil
+			}
+		}
 	}
 	rec, err := c.Recipe.CreateRecipe(ctx, user.ID, in)
 	if err != nil {
@@ -414,6 +453,17 @@ func (c *Coordinator) AddReview(ctx context.Context, user *auth.User, recipeID u
 	rv, err := c.Review.AddReview(ctx, recipeID, user.ID, rating, comment)
 	if err != nil {
 		return EnrichedReview{}, err
+	}
+	if c.Notification != nil && rec.AuthorID != user.ID {
+		rid := rec.ID
+		_, _ = c.Notification.Notify(
+			ctx,
+			rec.AuthorID,
+			&rid,
+			notification.TypeRecipeReviewed,
+			"Ulasan Baru pada Resepmu",
+			fmt.Sprintf("%s memberi rating %d/5 pada resep \"%s\": %s", user.Name, rv.Rating, rec.Title, truncateText(rv.Comment, 120)),
+		)
 	}
 	return EnrichedReview{
 		ID:        rv.ID,
@@ -637,8 +687,14 @@ func (c *Coordinator) ListPendingRecipes(ctx context.Context, admin *auth.User) 
 	if err != nil {
 		return nil, err
 	}
+	seenKeys := make(map[string]struct{}, len(recs))
 	out := make([]EnrichedRecipe, 0, len(recs))
 	for _, r := range recs {
+		key := recipeContentKey(r.AuthorID, r.CategoryID, r.Title, r.Description, r.Servings, r.CookTimeMinutes)
+		if _, dup := seenKeys[key]; dup {
+			continue
+		}
+		seenKeys[key] = struct{}{}
 		out = append(out, c.enrichRecipe(ctx, r))
 	}
 	return out, nil
@@ -662,9 +718,31 @@ func (c *Coordinator) ModerateRecipe(ctx context.Context, admin *auth.User, reci
 		return EnrichedRecipe{}, shared.ErrValidation
 	}
 
+	existing, err := c.Recipe.GetRecipe(ctx, recipeID)
+	if err != nil {
+		return EnrichedRecipe{}, err
+	}
+	if existing.VisibilityStatus == nextStatus && (nextStatus == recipe.VisibilityPublished || existing.ModerationNote == cleanNote) {
+		return c.enrichRecipe(ctx, existing), nil
+	}
+
 	rec, err := c.Recipe.SetModerationStatus(ctx, recipeID, nextStatus, cleanNote)
 	if err != nil {
 		return EnrichedRecipe{}, err
+	}
+	if authorRecipes, err := c.Recipe.ListByAuthor(ctx, rec.AuthorID); err == nil {
+		targetKey := recipeContentKey(rec.AuthorID, rec.CategoryID, rec.Title, rec.Description, rec.Servings, rec.CookTimeMinutes)
+		for _, other := range authorRecipes {
+			if other.ID == rec.ID || other.VisibilityStatus != recipe.VisibilityPending {
+				continue
+			}
+			if recipeContentKey(other.AuthorID, other.CategoryID, other.Title, other.Description, other.Servings, other.CookTimeMinutes) == targetKey {
+				if delErr := c.Recipe.DeleteRecipe(ctx, other.ID); delErr == nil {
+					_ = c.Favorite.RemoveAllForRecipe(ctx, other.ID)
+					_ = c.Review.RemoveAllForRecipe(ctx, other.ID)
+				}
+			}
+		}
 	}
 	if c.Notification != nil {
 		rid := rec.ID

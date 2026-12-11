@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -57,6 +57,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
     );
 
     const [submitting, setSubmitting] = useState(false);
+    const submitLockRef = useRef(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [apiError, setApiError] = useState<string | null>(null);
 
@@ -105,6 +106,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (submitLockRef.current || submitting) return;
         setApiError(null);
 
         const rawPayload = {
@@ -144,6 +146,7 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
             steps: parsed.data.steps,
         };
 
+        submitLockRef.current = true;
         setSubmitting(true);
         try {
             if (isEdit && initialRecipe) {
@@ -164,6 +167,8 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
                 router.push(`/recipes/${created.id}`);
             }
         } catch (err) {
+            submitLockRef.current = false;
+            setSubmitting(false);
             if (err instanceof ApiError && err.status === 401) {
                 const currentPath = isEdit && initialRecipe ? `/recipes/${initialRecipe.id}/edit` : "/recipes/new";
                 router.push(`/login?redirect=${encodeURIComponent(currentPath)}`);
@@ -172,8 +177,6 @@ export function RecipeForm({ initialRecipe }: RecipeFormProps) {
             const msg = err instanceof Error ? err.message : "Gagal menyimpan resep.";
             setApiError(msg);
             toast.error(msg);
-        } finally {
-            setSubmitting(false);
         }
     };
 

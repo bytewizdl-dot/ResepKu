@@ -116,7 +116,11 @@ export function Navbar() {
             }
         }
         if (notif.recipe_id) {
-            router.push(`/recipes/${notif.recipe_id}`);
+            router.push(
+                notif.type === "recipe_reviewed"
+                    ? `/recipes/${notif.recipe_id}#ulasan`
+                    : `/recipes/${notif.recipe_id}`
+            );
         } else {
             router.push("/profile");
         }
