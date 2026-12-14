@@ -3,17 +3,16 @@ package shared
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
+	"io/fs"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func execGooseUp(ctx context.Context, pool *pgxpool.Pool, migrationPath string) error {
-	raw, err := os.ReadFile(migrationPath)
+func execGooseUp(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS, name string) error {
+	raw, err := fs.ReadFile(fsys, name)
 	if err != nil {
-		return fmt.Errorf("baca file migrasi %s: %w", migrationPath, err)
+		return fmt.Errorf("baca file migrasi %s: %w", name, err)
 	}
 
 	sqlText := string(raw)
@@ -27,24 +26,24 @@ func execGooseUp(ctx context.Context, pool *pgxpool.Pool, migrationPath string) 
 	sqlText = strings.ReplaceAll(sqlText, "-- +goose StatementEnd", "")
 	sqlText = strings.TrimSpace(sqlText)
 	if sqlText == "" {
-		return fmt.Errorf("file migrasi %s kosong", migrationPath)
+		return fmt.Errorf("file migrasi %s kosong", name)
 	}
 
 	if _, err := pool.Exec(ctx, sqlText); err != nil {
-		return fmt.Errorf("eksekusi migrasi %s: %w", migrationPath, err)
+		return fmt.Errorf("eksekusi migrasi %s: %w", name, err)
 	}
 	return nil
 }
 
 // EnsureSchema checks whether the core schema and incremental migrations are initialized
 // and applies any missing migrations idempotently.
-func EnsureSchema(ctx context.Context, pool *pgxpool.Pool, migrationPath string) error {
+func EnsureSchema(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) error {
 	var usersExists bool
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('public.users') IS NOT NULL`).Scan(&usersExists); err != nil {
 		return fmt.Errorf("cek skema database: %w", err)
 	}
 	if !usersExists {
-		if err := execGooseUp(ctx, pool, migrationPath); err != nil {
+		if err := execGooseUp(ctx, pool, fsys, "001_init.sql"); err != nil {
 			return err
 		}
 	}
@@ -59,7 +58,7 @@ func EnsureSchema(ctx context.Context, pool *pgxpool.Pool, migrationPath string)
 		return fmt.Errorf("cek kolom is_blocked: %w", err)
 	}
 	if !isBlockedExists {
-		if err := execGooseUp(ctx, pool, filepath.Join(filepath.Dir(migrationPath), "002_moderation_and_review_upsert.sql")); err != nil {
+		if err := execGooseUp(ctx, pool, fsys, "002_moderation_and_review_upsert.sql"); err != nil {
 			return err
 		}
 	}
@@ -69,7 +68,7 @@ func EnsureSchema(ctx context.Context, pool *pgxpool.Pool, migrationPath string)
 		return fmt.Errorf("cek tabel notifications: %w", err)
 	}
 	if !notificationsExists {
-		if err := execGooseUp(ctx, pool, filepath.Join(filepath.Dir(migrationPath), "003_recipe_moderation_and_notifications.sql")); err != nil {
+		if err := execGooseUp(ctx, pool, fsys, "003_recipe_moderation_and_notifications.sql"); err != nil {
 			return err
 		}
 	}
@@ -91,7 +90,7 @@ func EnsureSchema(ctx context.Context, pool *pgxpool.Pool, migrationPath string)
 		return fmt.Errorf("cek constraint tipe notifikasi: %w", err)
 	}
 	if !hasReportNotifTypes {
-		if err := execGooseUp(ctx, pool, filepath.Join(filepath.Dir(migrationPath), "004_admin_report_notifications.sql")); err != nil {
+		if err := execGooseUp(ctx, pool, fsys, "004_admin_report_notifications.sql"); err != nil {
 			return err
 		}
 	}
@@ -112,7 +111,7 @@ func EnsureSchema(ctx context.Context, pool *pgxpool.Pool, migrationPath string)
 		return fmt.Errorf("cek constraint tipe notifikasi ulasan: %w", err)
 	}
 	if !hasRecipeReviewedNotifType {
-		if err := execGooseUp(ctx, pool, filepath.Join(filepath.Dir(migrationPath), "005_recipe_reviewed_notification.sql")); err != nil {
+		if err := execGooseUp(ctx, pool, fsys, "005_recipe_reviewed_notification.sql"); err != nil {
 			return err
 		}
 	}
@@ -124,7 +123,7 @@ func EnsureSchema(ctx context.Context, pool *pgxpool.Pool, migrationPath string)
 		return fmt.Errorf("cek index uq_reports_pending_user_target: %w", err)
 	}
 	if !hasPendingReportUniqueIdx {
-		if err := execGooseUp(ctx, pool, filepath.Join(filepath.Dir(migrationPath), "006_prevent_duplicate_open_reports.sql")); err != nil {
+		if err := execGooseUp(ctx, pool, fsys, "006_prevent_duplicate_open_reports.sql"); err != nil {
 			return err
 		}
 	}

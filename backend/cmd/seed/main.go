@@ -13,6 +13,7 @@ import (
 
 	"github.com/resepku/backend/internal/db"
 	"github.com/resepku/backend/internal/shared"
+	"github.com/resepku/backend/migrations"
 )
 
 func detUUID(key string) uuid.UUID {
@@ -40,7 +41,7 @@ func main() {
 	}
 	defer pool.Close()
 
-	if err := shared.EnsureSchema(ctx, pool, "migrations/001_init.sql"); err != nil {
+	if err := shared.EnsureSchema(ctx, pool, migrations.FS); err != nil {
 		log.Fatalf("gagal migrasi skema database: %v", err)
 	}
 

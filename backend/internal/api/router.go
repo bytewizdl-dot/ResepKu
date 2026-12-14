@@ -41,6 +41,10 @@ func NewRouter(coord *syncs.Coordinator, frontendOrigin string, isProd bool) htt
 	r.Use(originCheckMiddleware(frontendOrigin))
 	r.Use(sessionMiddleware(coord.Auth, isProd))
 
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		writeErrorMsg(w, http.StatusNotFound, "route tidak ditemukan: "+r.Method+" "+r.URL.Path)
+	})
+
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
