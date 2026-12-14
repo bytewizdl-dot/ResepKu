@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Montserrat, Source_Sans_3 } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import ClientBody from "./ClientBody";
 import { AuthProvider } from "@/context/AuthContext";
@@ -7,16 +7,18 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { Toaster } from "@/components/ui/sonner";
 
-const montserrat = Montserrat({
+const montserrat = localFont({
+    src: "./fonts/montserrat-latin-variable.woff2",
     variable: "--font-display",
-    subsets: ["latin"],
-    weight: ["700", "800", "900"],
+    weight: "700 900",
+    display: "swap",
 });
 
-const sourceSans = Source_Sans_3({
+const sourceSans = localFont({
+    src: "./fonts/source-sans-3-latin-variable.woff2",
     variable: "--font-body",
-    subsets: ["latin"],
-    weight: ["400", "600", "700"],
+    weight: "400 700",
+    display: "swap",
 });
 
 export const metadata: Metadata = {
